@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DeviceService } from '../../device/services/device.service';
+import { DeviceActivityService } from '../../device/services/device-activity.service';
 import {
   isAllowedPublishTopic,
   canDeviceSubscribeToTopic,
@@ -17,7 +18,10 @@ import type {
 export class MqttAuthorizationService {
   private readonly logger = new Logger(MqttAuthorizationService.name);
 
-  constructor(private readonly deviceService: DeviceService) {}
+  constructor(
+    private readonly deviceService: DeviceService,
+    private readonly deviceActivityService: DeviceActivityService,
+  ) {}
 
   /**
    * Authorize client subscription to MQTT topics
@@ -58,6 +62,7 @@ export class MqttAuthorizationService {
         this.logger.log(
           `Subscription authorized: username=${username}, deviceName=${device.deviceName}, topicFilter=${topicFilter}`,
         );
+        await this.deviceActivityService.recordSubscription(device, topicFilter);
         return {
           allow: true,
           qos: Math.min(qos, 1), // Cap QoS at 1 for performance
@@ -128,6 +133,11 @@ export class MqttAuthorizationService {
       if (isAllowedPublishTopic(topic)) {
         this.logger.log(
           `Publish authorized: username=${username}, deviceName=${device.deviceName}, topic=${topic}`,
+        );
+        await this.deviceActivityService.recordPublish(
+          device,
+          topic,
+          message.payload?.toString(),
         );
         return {
           allow: true,

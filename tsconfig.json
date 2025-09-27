@@ -13,8 +13,8 @@
     "allowImportingTsExtensions": false,
     "verbatimModuleSyntax": false,
     "noEmit": false,
-    "outDir": "./dist",
-    "rootDir": "./src",
+  "outDir": "./dist",
+  "rootDir": "./",
 
     // Decorators support
     "experimentalDecorators": true,
@@ -40,7 +40,8 @@
     }
   },
   "include": [
-    "src/**/*"
+    "src/**/*",
+    "database/**/*"
   ],
   "exclude": [
     "node_modules",

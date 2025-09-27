@@ -4,6 +4,7 @@ import { MqttServer, QoS } from 'rmqtt-js';
 import type { ServerConfig } from 'rmqtt-js';
 import { MqttAuthService } from './mqtt-auth.service';
 import { MqttAuthorizationService } from './mqtt-authorization.service';
+import { DeviceActivityService } from '../../device/services/device-activity.service';
 import { mqttConfig } from '../../../config/mqtt.config';
 
 @Injectable()
@@ -16,6 +17,7 @@ export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
     private readonly configService: ConfigService,
     private readonly authService: MqttAuthService,
     private readonly authorizationService: MqttAuthorizationService,
+    private readonly deviceActivityService: DeviceActivityService,
   ) {
     this.config = mqttConfig(this.configService);
     this.mqttServer = new MqttServer();
@@ -56,12 +58,14 @@ export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
 
       onClientConnected: (session) => {
         this.logger.log(`Client connected: ${session.clientId} (username: ${session.username})`);
+        void this.handleConnectionEstablished(session.username ?? undefined, session.remoteAddr ?? undefined);
       },
 
       onClientDisconnected: (session, info) => {
         this.logger.log(
           `Client disconnected: ${session.clientId} (username: ${session.username}, reason: ${info?.reason || 'unknown'})`,
         );
+        void this.handleDisconnection(session.username ?? undefined, session.remoteAddr ?? undefined, info?.reason);
       },
 
       // Subscription lifecycle hooks for logging
@@ -69,12 +73,14 @@ export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
         this.logger.log(
           `Client subscribed: ${session?.clientId} to ${subscription.topicFilter} (QoS ${subscription.qos})`,
         );
+        void this.handleSubscribe(session?.username, subscription.topicFilter);
       },
 
       onClientUnsubscribe: (session, unsubscription) => {
         this.logger.log(
           `Client unsubscribed: ${session?.clientId} from ${unsubscription.topicFilter}`,
         );
+        void this.handleUnsubscribe(session?.username, unsubscription.topicFilter);
       },
 
       // Message lifecycle hooks for logging
@@ -82,6 +88,7 @@ export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
         this.logger.debug(
           `Message published: topic=${message.topic}, from=${from.type} (${from.clientId}), size=${message.payload.length}b`,
         );
+        void this.handlePublish(session?.username ?? from.username, message.topic, message.payload);
       },
 
       onMessageDelivered: (session, from, message) => {
@@ -201,5 +208,47 @@ export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
       running: this.mqttServer.running,
       config: this.config,
     };
+  }
+
+  private async handleConnectionEstablished(username?: string | null, remoteAddr?: string): Promise<void> {
+    const device = await this.resolveDevice(username);
+    if (device) {
+      await this.deviceActivityService.recordConnection(device, remoteAddr);
+    }
+  }
+
+  private async handleDisconnection(username?: string | null, remoteAddr?: string, reason?: string): Promise<void> {
+    const device = await this.resolveDevice(username);
+    await this.deviceActivityService.recordDisconnection(device ?? null, remoteAddr, reason);
+  }
+
+  private async handleSubscribe(username: string | null | undefined, topicFilter: string): Promise<void> {
+    const device = await this.resolveDevice(username);
+    if (device) {
+      await this.deviceActivityService.recordSubscription(device, topicFilter);
+    }
+  }
+
+  private async handleUnsubscribe(username: string | null | undefined, topicFilter: string): Promise<void> {
+    const device = await this.resolveDevice(username);
+    if (device) {
+      await this.deviceActivityService.recordUnsubscribe(device, topicFilter);
+    }
+  }
+
+  private async handlePublish(username: string | null | undefined, topic: string, payload: Buffer | string): Promise<void> {
+    const device = await this.resolveDevice(username);
+    if (device) {
+      const payloadString = typeof payload === 'string' ? payload : payload.toString();
+      await this.deviceActivityService.recordPublish(device, topic, payloadString);
+    }
+  }
+
+  private async resolveDevice(username?: string | null) {
+    if (!username) {
+      return null;
+    }
+
+    return this.deviceActivityService.resolveDeviceByUsername(username);
   }
 }

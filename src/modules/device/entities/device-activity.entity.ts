@@ -28,8 +28,8 @@ export class DeviceActivity {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ name: 'device_id' })
-  deviceId: number;
+  @Column({ name: 'device_id', nullable: true })
+  deviceId?: number;
 
   @Column({
     name: 'event_type',
@@ -50,7 +50,7 @@ export class DeviceActivity {
   @CreateDateColumn()
   timestamp: Date;
 
-  @ManyToOne(() => Device, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Device, { onDelete: 'CASCADE', nullable: true })
   @JoinColumn({ name: 'device_id' })
   device: Device;
 }

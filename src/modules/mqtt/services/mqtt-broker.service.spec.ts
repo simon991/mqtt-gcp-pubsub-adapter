@@ -4,7 +4,19 @@ import type { IClientOptions, MqttClient } from 'mqtt';
 import { MqttBrokerService } from './mqtt-broker.service';
 import { MqttAuthService } from './mqtt-auth.service';
 import { MqttAuthorizationService } from './mqtt-authorization.service';
+import { DeviceActivityService } from '../../device/services/device-activity.service';
 import { connectTestClient, endClient, getFreePort, waitFor } from '../test-utils/mqtt-test.utils';
+
+type DeviceActivityServiceMock = {
+  recordAuthSuccess: jest.Mock;
+  recordAuthFailure: jest.Mock;
+  recordConnection: jest.Mock;
+  recordDisconnection: jest.Mock;
+  recordSubscription: jest.Mock;
+  recordUnsubscribe: jest.Mock;
+  recordPublish: jest.Mock;
+  resolveDeviceByUsername: jest.Mock;
+};
 
 describe('MqttBrokerService', () => {
   let module: TestingModule;
@@ -14,6 +26,7 @@ describe('MqttBrokerService', () => {
     authorizeSubscription: jest.Mock;
     authorizePublish: jest.Mock;
   };
+  let deviceActivityService: DeviceActivityServiceMock;
 
   let tcpPort: number;
   let wsPort: number;
@@ -69,12 +82,29 @@ describe('MqttBrokerService', () => {
             }),
           },
         },
+        {
+          provide: DeviceActivityService,
+          useValue: {
+            recordAuthSuccess: jest.fn(),
+            recordAuthFailure: jest.fn(),
+            recordConnection: jest.fn(),
+            recordDisconnection: jest.fn(),
+            recordSubscription: jest.fn(),
+            recordUnsubscribe: jest.fn(),
+            recordPublish: jest.fn(),
+            resolveDeviceByUsername: jest.fn().mockResolvedValue({
+              id: 'device-1',
+              deviceName: 'test-device',
+            }),
+          },
+        },
       ],
     }).compile();
 
     service = module.get<MqttBrokerService>(MqttBrokerService);
     authService = module.get(MqttAuthService) as unknown as typeof authService;
     authorizationService = module.get(MqttAuthorizationService) as unknown as typeof authorizationService;
+    deviceActivityService = module.get(DeviceActivityService) as DeviceActivityServiceMock;
   });
 
   afterEach(async () => {
@@ -108,6 +138,15 @@ describe('MqttBrokerService', () => {
           username: 'test-device',
         }),
       );
+    });
+
+    await waitFor(() => {
+      expect(deviceActivityService.resolveDeviceByUsername).toHaveBeenCalledWith('test-device');
+      expect(deviceActivityService.recordConnection).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'device-1' }),
+        expect.any(String),
+      );
+      expect(deviceActivityService.recordDisconnection).not.toHaveBeenCalled();
     });
   });
 

@@ -1,0 +1,64 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: mqtt-pubsub-postgres
+    environment:
+      POSTGRES_USER: ${DATABASE_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-postgres}
+      POSTGRES_DB: ${DATABASE_NAME:-mqtt_adapter}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USERNAME:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pubsub:
+    image: google/cloud-sdk:emulators
+    container_name: mqtt-pubsub-emulator
+    entrypoint: ["gcloud"]
+    command:
+      - beta
+      - emulators
+      - pubsub
+      - start
+      - --host-port=0.0.0.0:8085
+    ports:
+      - "8085:8085"
+    environment:
+      - PUBSUB_PROJECT_ID=${GOOGLE_CLOUD_PROJECT_ID:-mqtt-adapter-dev}
+
+  app:
+    build: .
+    container_name: mqtt-pubsub-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pubsub:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_USERNAME: ${DATABASE_USERNAME:-postgres}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-postgres}
+      DATABASE_NAME: ${DATABASE_NAME:-mqtt_adapter}
+      GOOGLE_CLOUD_PROJECT_ID: ${GOOGLE_CLOUD_PROJECT_ID:-mqtt-adapter-dev}
+      PUBSUB_EMULATOR_HOST: pubsub:8085
+      MQTT_TCP_PORT: 1883
+      MQTT_WS_PORT: 8080
+    ports:
+      - "3000:3000"
+      - "1883:1883"
+      - "8080:8080"
+    volumes:
+      - ./:/app
+    command: ["bun", "run", "start:prod"]
+
+volumes:
+  postgres-data:

@@ -18,6 +18,32 @@ bun run build
 bun run start
 ```
 
+### Database & migrations
+
+Postgres runs locally via the provided `docker-compose.yml` file. Start the database (and optional Pub/Sub emulator) before generating or running migrations:
+
+```bash
+docker-compose up -d postgres
+```
+
+TypeORM is configured for code-first migrations. Diff your entities against the live schema with:
+
+```bash
+bun run migration:generate -- database/migrations/<Name>
+```
+
+The command produces a timestamped file under `database/migrations/`. Always review the generated SQL, then apply the migration with:
+
+```bash
+bun run migration:run
+```
+
+To revert the most recent migration:
+
+```bash
+bun run migration:revert
+```
+
 ## Testing
 
 The test suite is powered by Bun’s built-in `bun test` runner. MQTT-related specs spin up a real `rmqtt-js` broker and interact with it using the official `mqtt` client library—no mocks—so hook behaviour is verified end-to-end.

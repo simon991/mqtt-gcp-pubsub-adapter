@@ -52,10 +52,16 @@ CREATE TABLE devices (
 CREATE TABLE device_activity (
   id SERIAL PRIMARY KEY,
   device_id INTEGER REFERENCES devices(id),
-  event_type VARCHAR(50) NOT NULL, -- 'connect', 'disconnect', 'publish', 'subscribe'
-  topic VARCHAR(255),
-  timestamp TIMESTAMP DEFAULT NOW()
+   event_type VARCHAR(50) NOT NULL, -- 'connect', 'disconnect', 'publish', 'subscribe', 'unsubscribe', 'auth_success', 'auth_failed'
+   topic VARCHAR(255),
+   payload TEXT,
+   remote_addr VARCHAR(255),
+   timestamp TIMESTAMP DEFAULT NOW()
 );
+
+CREATE INDEX idx_device_activity_event_type ON device_activity(event_type);
+CREATE INDEX idx_device_activity_timestamp ON device_activity(timestamp);
+CREATE INDEX idx_device_activity_device_id ON device_activity(device_id);
 ```
 
 ### Pub/Sub Integration
@@ -131,7 +137,7 @@ CREATE TABLE device_activity (
 - `src/modules/mqtt/test-utils/mqtt-test.utils.ts` - Shared utilities for end-to-end MQTT specs using a real client
 
 **Git Commits:**
-- `7d23739` - "feat: Implement MQTT broker integration with authentication and authorization"
+- `d51cfe6` - "feat: Implement MQTT broker integration with authentication and authorization"
 - **Latest:** All test fixes applied for 100% passing test suite
 
 **Testing Status:**
@@ -140,6 +146,25 @@ CREATE TABLE device_activity (
 - ✅ **MQTT Authorization Service**: 12/12 tests passing (hook outcomes validated via real publish/subscribe flows)
 - ✅ **Device Integration**: 3/3 tests passing (build artifact issues resolved)
 - ✅ **Overall**: 84/84 tests passing (MQTT suites exercise a live broker end-to-end)
+
+### 🚧 Phase 2.5: Stabilization & Infrastructure Hardening (IN PROGRESS)
+
+**Status:** ⚠️ Major stabilization work landed; a few optimizations remain in flight.
+
+**Delivered in this phase:**
+- ✅ **Containerization Tooling**: Added multi-stage `Dockerfile`, wired Compose build context, and documented the workflow in `README.md`.
+- ✅ **Local Orchestration**: Introduced `docker-compose.yml` with Postgres, Google Pub/Sub emulator (using the Java-enabled `google/cloud-sdk:emulators` image), and the application service.
+- ✅ **TypeORM Lifecycle**: Created `database/providers/typeorm-data-source.ts`, CLI runner scripts (`migration:run`, `migration:revert`, `seed:run`), and committed the inaugural migration `1758989462901-DeviceSchema` with indexes and enum support.
+- ✅ **Seed Data**: Added `database/seeds/seed-initial-data.ts` to provision a demo device for quick local testing.
+- ✅ **Device Activity Persistence**: Implemented `DeviceActivityRepository` and `DeviceActivityService`, updated `DeviceModule`, and instrumented MQTT auth/broker hooks and tests to record activity events end-to-end.
+- ✅ **Bun Test Configuration**: Added `bunfig.toml` to preload `reflect-metadata` and keep Jest setup lean.
+- ✅ **Documentation Refresh**: Expanded `README.md` with migration workflow and Compose usage; synced this implementation plan with the shipped work.
+
+**Remaining focus areas:**
+- ⚙️ **Caching & Lookup Optimization**: Add short-lived caches for device lookups used by auth/authorization to reduce database pressure.
+- 🧪 **Database E2E Coverage**: Extend integration tests to execute migrations against a test database and verify activity logging in real flows.
+- � **Runtime Observability**: Add metrics/health probes for the Pub/Sub bridge and MQTT broker once Pub/Sub integration work begins.
+- 🔐 **TLS & Hardening**: Revisit TLS enablement and connection auditing after the caching and Pub/Sub phases.
 
 ## Implementation Steps
 
@@ -253,6 +278,7 @@ CREATE TABLE device_activity (
    - Implement CORS policies properly
    - Add security headers (helmet middleware)
    - Implement input sanitization and XSS protection
+   - Enable TLS/WSS listener configuration once certificates are available, add connection pooling, rate limiting, and audit logging hooks mentioned in Phase 2 requirements.
 
 ### Phase 5: Configuration, Monitoring, and Testing with Production Standards
 1. **Configuration Management with Validation**
@@ -286,6 +312,8 @@ CREATE TABLE device_activity (
    - **Chaos Testing**: Test system resilience and failure scenarios
    - Use proper test data management and cleanup
    - Implement test coverage reporting with meaningful thresholds
+
+
 
 ## File Structure (NestJS Best Practices)
 ```
@@ -388,9 +416,9 @@ src/
 
 ## Bun-Specific Files
 ```
-bun.lockb                         # Bun lock file
-bunfig.toml                       # Bun configuration
-Dockerfile.bun                    # Bun-specific Dockerfile
+bun.lock                          # Bun lock file tracked in VCS
+bunfig.toml                       # Bun test runner configuration (preloads reflect-metadata)
+Dockerfile                        # Multi-stage Bun image used by Compose
 ```
 
 ## Environment Variables
@@ -419,32 +447,33 @@ API_PORT=3000
 ```
 
 ## Docker Compose Services
-1. **PostgreSQL**: Official postgres:15 image with persistent volume, health checks, and proper initialization
-2. **Pub/Sub Emulator**: google/cloud-sdk:emulators image with health checks and topic initialization
-3. **Redis**: For caching and rate limiting (redis:7-alpine)
-4. **NestJS App**: Bun runtime image (oven/bun:latest) with multi-stage build
-5. **Database Migration**: Init container for schema setup and seeding
-6. **Nginx**: Reverse proxy for production setup (optional for development)
+1. **PostgreSQL (`postgres`)**: `postgres:15-alpine` with persistent volume, health checks, and credentials sourced from the shared `.env` variables.
+2. **Pub/Sub Emulator (`pubsub`)**: `google/cloud-sdk:emulators` image, started via `gcloud beta emulators pubsub start --host-port=0.0.0.0:8085`, exposing the emulator on `8085` and inheriting the project ID from `GOOGLE_CLOUD_PROJECT_ID`.
+3. **Application (`app`)**: Builds from the local multi-stage `Dockerfile`, binds ports `3000`, `1883`, and `8080`, mounts the repository for live reload in development, and runs `bun run start:prod` against the production build artifact.
 
 ## Bun-Specific Docker Configuration
 ```dockerfile
-# Multi-stage Dockerfile for Bun
-FROM oven/bun:latest as dependencies
+# syntax=docker/dockerfile:1.7
+FROM oven/bun:1.2.22-slim AS base
 WORKDIR /app
-COPY package.json bun.lockb ./
+
+FROM base AS deps
+COPY package.json bun.lock package-lock.json ./
 RUN bun install --frozen-lockfile
 
-FROM oven/bun:latest as build
-WORKDIR /app
+FROM base AS builder
+ENV NODE_ENV=production
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-COPY --from=dependencies /app/node_modules ./node_modules
 RUN bun run build
 
-FROM oven/bun:latest as runtime
+FROM oven/bun:1.2.22-slim AS runner
 WORKDIR /app
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/node_modules ./node_modules
-COPY package.json ./
+ENV NODE_ENV=production
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/package.json ./
+COPY --from=builder /app/bun.lock ./
+COPY --from=deps /app/node_modules ./node_modules
 EXPOSE 3000
 CMD ["bun", "run", "start:prod"]
 ```
@@ -465,14 +494,21 @@ CMD ["bun", "run", "start:prod"]
 
 ## Development Workflow with Bun
 1. **Setup**: `bun install` (fast dependency installation)
-2. **Docker Services**: `docker-compose up -d postgres pubsub-emulator redis`
-3. **Database**: `bun run migration:run && bun run seed:run`
-4. **Development**: `bun --hot src/main.ts` (hot reload with Bun)
-5. **Testing**: `bun test` (built-in test runner) or `bun run test:jest`
-6. **Linting**: `bun run lint:fix`
-7. **Type Check**: `bun run type-check`
-8. **MQTT Testing**: Use mosquitto_pub/sub or custom test scripts
-9. **API Testing**: Use Postman/Insomnia with OpenAPI spec
+2. **Infrastructure**: `docker-compose up -d postgres pubsub` (add `app` when you want the containerized API)
+3. **Database**: `bun run migration:run` after containers are healthy
+4. **Seed Data**: `bun run seed:run` to provision the demo device (optional in CI)
+5. **Development**: `bun --hot src/main.ts` for local hot reload, or `docker-compose up app` for the containerized build
+6. **Testing**: `bun run test` (Jest via Bun) – MQTT suites remain sequential because they exercise a live broker
+7. **Linting**: `bun run lint:fix`
+8. **Type Check**: `bun run typecheck`
+9. **MQTT Testing**: Use mosquitto_pub/sub or custom test scripts
+10. **API Testing**: Use Postman/Insomnia with OpenAPI spec
+
+### Database Tooling Commands
+- `bun run migration:generate -- database/migrations/<Name>` – diff entities against the connected database
+- `bun run migration:run` – apply pending migrations via the shared TypeORM data source
+- `bun run migration:revert` – roll back the latest migration
+- `bun run seed:run` – apply demo seed data through the shared data source
 
 ## Key Bun Advantages
 - **Faster Installation**: bun install is significantly faster than npm

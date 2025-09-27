@@ -17,7 +17,11 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "migration:generate": "bunx typeorm-ts-node-commonjs migration:generate -d database/providers/typeorm-data-source.ts",
+    "migration:run": "bun run database/scripts/run-migrations.ts",
+    "migration:revert": "bun run database/scripts/revert-migrations.ts",
+    "seed:run": "bun run database/scripts/seed.ts"
   },
   "devDependencies": {
     "@nestjs/testing": "^11.1.6",
@@ -35,7 +39,9 @@
     "mqtt": "^5.14.1",
     "prettier": "^3.6.2",
     "supertest": "^7.1.4",
-    "ts-jest": "^29.4.4"
+    "ts-jest": "^29.4.4",
+    "ts-node": "^10.9.2",
+    "typeorm-ts-node-commonjs": "^0.3.20"
   },
   "peerDependencies": {
     "typescript": "^5"
@@ -48,6 +54,7 @@
     "@nestjs/platform-express": "^11.1.6",
     "@nestjs/terminus": "^11.0.0",
     "@nestjs/typeorm": "^11.0.0",
+    "dotenv": "^16.4.5",
     "bcryptjs": "^3.0.2",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",

@@ -1,12 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DeviceService } from '../../device/services/device.service';
+import { DeviceActivityService } from '../../device/services/device-activity.service';
 import type { AuthenticationRequest, AuthenticationResult } from 'rmqtt-js';
 
 @Injectable()
 export class MqttAuthService {
   private readonly logger = new Logger(MqttAuthService.name);
 
-  constructor(private readonly deviceService: DeviceService) {}
+  constructor(
+    private readonly deviceService: DeviceService,
+    private readonly deviceActivityService: DeviceActivityService,
+  ) {}
 
   /**
    * Authenticate MQTT client using device credentials
@@ -51,6 +55,7 @@ export class MqttAuthService {
         this.logger.log(
           `Authentication successful: clientId=${clientId}, username=${username}, deviceId=${device.id}`,
         );
+        await this.deviceActivityService.recordAuthSuccess(device, remoteAddr);
         return {
           allow: true,
           superuser: false,
@@ -60,6 +65,7 @@ export class MqttAuthService {
         this.logger.warn(
           `Authentication failed - invalid credentials: clientId=${clientId}, username=${username}, from=${remoteAddr}`,
         );
+        await this.deviceActivityService.recordAuthFailure(username, remoteAddr, 'Invalid credentials or inactive device');
         return {
           allow: false,
           superuser: false,
@@ -71,6 +77,7 @@ export class MqttAuthService {
         `Authentication error: clientId=${clientId}, username=${username}`,
         error,
       );
+      await this.deviceActivityService.recordAuthFailure(username, remoteAddr, 'Authentication service error');
       return {
         allow: false,
         superuser: false,

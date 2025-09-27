@@ -5,6 +5,7 @@ import { MqttAuthorizationService } from './mqtt-authorization.service';
 import { MqttAuthService } from './mqtt-auth.service';
 import { MqttBrokerService } from './mqtt-broker.service';
 import { DeviceService } from '../../device/services/device.service';
+import { DeviceActivityService } from '../../device/services/device-activity.service';
 import type { SessionInfo, SubscriptionInfo, MqttMessage } from 'rmqtt-js';
 import { connectTestClient, endClient, getFreePort, waitFor } from '../test-utils/mqtt-test.utils';
 
@@ -18,10 +19,20 @@ const createMockDevice = (overrides: Partial<Record<string, unknown>> = {}) => (
   ...overrides,
 });
 
+type ActivityServiceMock = {
+  recordSubscription: jest.Mock;
+  recordPublish: jest.Mock;
+  recordConnection?: jest.Mock;
+  recordDisconnection?: jest.Mock;
+  recordUnsubscribe?: jest.Mock;
+  resolveDeviceByUsername?: jest.Mock;
+};
+
 describe('MqttAuthorizationService', () => {
   describe('unit tests', () => {
     let service: MqttAuthorizationService;
     let deviceService: DeviceService;
+    let activityService: ActivityServiceMock;
 
     const createSession = (username: string): SessionInfo => ({
       clientId: username,
@@ -55,11 +66,19 @@ describe('MqttAuthorizationService', () => {
               findByUsername: jest.fn(),
             },
           },
+          {
+            provide: DeviceActivityService,
+            useValue: {
+              recordSubscription: jest.fn(),
+              recordPublish: jest.fn(),
+            },
+          },
         ],
       }).compile();
 
       service = module.get<MqttAuthorizationService>(MqttAuthorizationService);
       deviceService = module.get<DeviceService>(DeviceService);
+      activityService = module.get(DeviceActivityService) as ActivityServiceMock;
       jest.clearAllMocks();
     });
 
@@ -81,6 +100,10 @@ describe('MqttAuthorizationService', () => {
           reason: 'Authorized for device command topic',
         });
         expect(deviceService.findByUsername).toHaveBeenCalledWith('device-123');
+        expect(activityService.recordSubscription).toHaveBeenCalledWith(
+          expect.objectContaining({ deviceName: 'device-123' }),
+          'command/device-123',
+        );
       });
 
       it('should deny subscription to command topic of different device', async () => {
@@ -94,6 +117,7 @@ describe('MqttAuthorizationService', () => {
           allow: false,
           reason: 'Access denied. Only allowed to subscribe to: command/device-123',
         });
+        expect(activityService.recordSubscription).not.toHaveBeenCalled();
       });
 
       it('should deny subscription for non-existent device', async () => {
@@ -107,6 +131,7 @@ describe('MqttAuthorizationService', () => {
           allow: false,
           reason: 'Device not found or inactive',
         });
+        expect(activityService.recordSubscription).not.toHaveBeenCalled();
       });
 
       it('should deny subscription to non-command topics', async () => {
@@ -120,6 +145,7 @@ describe('MqttAuthorizationService', () => {
           allow: false,
           reason: 'Access denied. Only allowed to subscribe to: command/device-123',
         });
+        expect(activityService.recordSubscription).not.toHaveBeenCalled();
       });
 
       it('should deny subscription to wildcard command topics', async () => {
@@ -133,6 +159,7 @@ describe('MqttAuthorizationService', () => {
           allow: false,
           reason: 'Access denied. Only allowed to subscribe to: command/device-123',
         });
+        expect(activityService.recordSubscription).not.toHaveBeenCalled();
       });
 
       it('should handle device service errors gracefully', async () => {
@@ -146,6 +173,7 @@ describe('MqttAuthorizationService', () => {
           allow: false,
           reason: 'Authorization service error',
         });
+        expect(activityService.recordSubscription).not.toHaveBeenCalled();
       });
     });
 
@@ -163,6 +191,11 @@ describe('MqttAuthorizationService', () => {
           reason: 'Authorized topic for device publishing',
         });
         expect(deviceService.findByUsername).toHaveBeenCalledWith('device-123');
+        expect(activityService.recordPublish).toHaveBeenCalledWith(
+          expect.objectContaining({ deviceName: 'device-123' }),
+          'telemetry',
+          message.payload.toString(),
+        );
       });
 
       it('should allow publish to valid command-response topic', async () => {
@@ -177,6 +210,11 @@ describe('MqttAuthorizationService', () => {
           qos: 0,
           reason: 'Authorized topic for device publishing',
         });
+        expect(activityService.recordPublish).toHaveBeenCalledWith(
+          expect.objectContaining({ deviceName: 'device-123' }),
+          'command-response',
+          message.payload.toString(),
+        );
       });
 
       it('should deny publish for non-existent device', async () => {
@@ -190,6 +228,7 @@ describe('MqttAuthorizationService', () => {
           allow: false,
           reason: 'Device not found or inactive',
         });
+        expect(activityService.recordPublish).not.toHaveBeenCalled();
       });
 
       it('should deny publish to unauthorized topics', async () => {
@@ -203,6 +242,7 @@ describe('MqttAuthorizationService', () => {
           allow: false,
           reason: 'Access denied. Only allowed to publish to: event, telemetry, command-response',
         });
+        expect(activityService.recordPublish).not.toHaveBeenCalled();
       });
 
       it('should handle device service errors gracefully', async () => {
@@ -216,6 +256,7 @@ describe('MqttAuthorizationService', () => {
           allow: false,
           reason: 'Authorization service error',
         });
+        expect(activityService.recordPublish).not.toHaveBeenCalled();
       });
     });
   });
@@ -225,6 +266,7 @@ describe('MqttAuthorizationService', () => {
     let brokerService: MqttBrokerService;
     let authorizationService: MqttAuthorizationService;
     let deviceService: { findByUsername: jest.Mock };
+    let activityService: ActivityServiceMock;
     let tcpPort: number;
     let wsPort: number;
 
@@ -277,12 +319,24 @@ describe('MqttAuthorizationService', () => {
               findByUsername: jest.fn(),
             },
           },
+          {
+            provide: DeviceActivityService,
+            useValue: {
+              recordSubscription: jest.fn(),
+              recordPublish: jest.fn(),
+              recordConnection: jest.fn(),
+              recordDisconnection: jest.fn(),
+              recordUnsubscribe: jest.fn(),
+              resolveDeviceByUsername: jest.fn(),
+            },
+          },
         ],
       }).compile();
 
       brokerService = moduleRef.get<MqttBrokerService>(MqttBrokerService);
       authorizationService = moduleRef.get<MqttAuthorizationService>(MqttAuthorizationService);
       deviceService = moduleRef.get(DeviceService) as unknown as { findByUsername: jest.Mock };
+      activityService = moduleRef.get(DeviceActivityService) as ActivityServiceMock;
 
       authorizeSubscriptionSpy = jest.spyOn(authorizationService, 'authorizeSubscription');
       authorizePublishSpy = jest.spyOn(authorizationService, 'authorizePublish');
@@ -357,6 +411,7 @@ describe('MqttAuthorizationService', () => {
           reason: 'Access denied. Only allowed to subscribe to: command/device-123',
         }),
       );
+      expect(activityService.recordSubscription).not.toHaveBeenCalled();
     });
 
     it('should reject subscription when device lookup fails', async () => {
@@ -382,6 +437,7 @@ describe('MqttAuthorizationService', () => {
       expect(await resolved!).toEqual(
         expect.objectContaining({ allow: false, reason: 'Device not found or inactive' }),
       );
+      expect(activityService.recordSubscription).not.toHaveBeenCalled();
     });
 
     it('should allow publish to telemetry topic', async () => {
@@ -402,6 +458,11 @@ describe('MqttAuthorizationService', () => {
       await waitFor(() => {
         expect(deviceService.findByUsername).toHaveBeenCalledWith(DEVICE_USERNAME);
         expect(authorizePublishSpy).toHaveBeenCalled();
+        expect(activityService.recordPublish).toHaveBeenCalledWith(
+          expect.objectContaining({ deviceName: DEVICE_USERNAME }),
+          'telemetry',
+          'payload',
+        );
       });
 
       const publishResolved = await authorizePublishSpy.mock.results.at(-1)?.value;
@@ -435,6 +496,7 @@ describe('MqttAuthorizationService', () => {
           reason: 'Access denied. Only allowed to publish to: event, telemetry, command-response',
         }),
       );
+      expect(activityService.recordPublish).not.toHaveBeenCalled();
     });
 
     it('should reject publish when device lookup fails', async () => {
@@ -458,6 +520,7 @@ describe('MqttAuthorizationService', () => {
       expect(await publishMissingDevice!).toEqual(
         expect.objectContaining({ allow: false, reason: 'Device not found or inactive' }),
       );
+      expect(activityService.recordPublish).not.toHaveBeenCalled();
     });
   });
 });
