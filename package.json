@@ -1,0 +1,15 @@
+{
+  "name": "mqtt-pubsub-adapter",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "rmqtt-js": "^0.1.2"
+  }
+}
