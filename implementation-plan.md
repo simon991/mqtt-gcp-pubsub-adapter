@@ -212,13 +212,12 @@ CREATE INDEX idx_device_activity_device_id ON device_activity(device_id);
 
 ### Phase 3: Pub/Sub Integration with Enterprise Patterns
 1. **Pub/Sub Service Architecture**
-   - Create dedicated Pub/Sub module with proper abstraction
-   - Implement factory pattern for client configuration (emulator vs production)
-   - Use configuration service for environment-specific settings
-   - Implement proper error handling and retry mechanisms
-   - Add connection health monitoring and circuit breaker pattern
-   - Create interfaces for message publishing and subscription
-   - Implement proper resource cleanup and connection pooling
+   - ✅ Dedicated `PubsubModule` with DI tokens for the Google client and configuration factory (`createPubsubConfig`).
+   - ✅ Configured runtime options for retries, timeouts, and circuit breaker thresholds via `AppConfig` + Joi validation.
+   - ✅ Resilient `PubsubClientService` encapsulating publish, topic/subscription provisioning, retry-with-backoff, circuit breaker execution, and graceful shutdown.
+   - ✅ `PubsubCircuitBreakerService` tracking failure thresholds with auto reset, plus targeted unit tests.
+   - ✅ Health integration: `PubsubHealthIndicator` wired into `/health` endpoint for dependency reporting.
+   - ✅ Dependency management (`@google-cloud/pubsub`), README + `.env` documentation, and jest specs for service behaviour.
 
 2. **Message Forwarding (MQTT -> Pub/Sub) with Reliability**
    - Implement message transformer service with proper validation

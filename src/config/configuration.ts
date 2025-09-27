@@ -25,6 +25,11 @@ export interface AppConfig {
   // Pub/Sub
   googleCloudProjectId: string;
   pubsubEmulatorHost?: string;
+  pubsubRequestTimeoutMs: number;
+  pubsubMaxRetries: number;
+  pubsubCircuitBreakerFailureThreshold: number;
+  pubsubCircuitBreakerResetTimeoutMs: number;
+  pubsubHealthCheckTimeoutMs: number;
 }
 
 export const configuration = (): AppConfig => ({
@@ -52,6 +57,11 @@ export const configuration = (): AppConfig => ({
   // Pub/Sub
   googleCloudProjectId: process.env.GOOGLE_CLOUD_PROJECT_ID || 'mqtt-adapter-dev',
   pubsubEmulatorHost: process.env.PUBSUB_EMULATOR_HOST,
+  pubsubRequestTimeoutMs: parseInt(process.env.PUBSUB_REQUEST_TIMEOUT_MS || '10000', 10),
+  pubsubMaxRetries: parseInt(process.env.PUBSUB_MAX_RETRIES || '3', 10),
+  pubsubCircuitBreakerFailureThreshold: parseInt(process.env.PUBSUB_CIRCUIT_BREAKER_FAILURE_THRESHOLD || '5', 10),
+  pubsubCircuitBreakerResetTimeoutMs: parseInt(process.env.PUBSUB_CIRCUIT_BREAKER_RESET_TIMEOUT_MS || '30000', 10),
+  pubsubHealthCheckTimeoutMs: parseInt(process.env.PUBSUB_HEALTHCHECK_TIMEOUT_MS || '5000', 10),
 });
 
 export const validationSchema = Joi.object({
@@ -79,4 +89,9 @@ export const validationSchema = Joi.object({
   // Pub/Sub
   GOOGLE_CLOUD_PROJECT_ID: Joi.string().required(),
   PUBSUB_EMULATOR_HOST: Joi.string().optional(),
+  PUBSUB_REQUEST_TIMEOUT_MS: Joi.number().integer().positive().default(10000),
+  PUBSUB_MAX_RETRIES: Joi.number().integer().min(0).default(3),
+  PUBSUB_CIRCUIT_BREAKER_FAILURE_THRESHOLD: Joi.number().integer().min(1).default(5),
+  PUBSUB_CIRCUIT_BREAKER_RESET_TIMEOUT_MS: Joi.number().integer().positive().default(30000),
+  PUBSUB_HEALTHCHECK_TIMEOUT_MS: Joi.number().integer().positive().default(5000),
 });

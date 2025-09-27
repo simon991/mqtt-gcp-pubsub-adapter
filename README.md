@@ -72,8 +72,21 @@ All other topics are rejected by the authorization hooks and covered by unit/int
 
 - `src/modules/device` – Device entities, DTOs, repository, service, and integration tests.
 - `src/modules/mqtt` – MQTT broker, auth, and authorization services with real-client test coverage.
+- `src/modules/pubsub` – Pub/Sub client factory, circuit breaker, and health indicator wiring.
 - `implementation-plan.md` – Detailed roadmap and progress tracker for each project phase.
 
 ## Tooling
 
 This project was created with `bun init` (Bun v1.2.22). Bun provides the runtime, package manager, and test runner, simplifying local development.
+
+## Configuration
+
+Google Pub/Sub connectivity is controlled through the following environment variables (defaults shown):
+
+- `GOOGLE_CLOUD_PROJECT_ID` – Project identifier used for both production and emulator connections.
+- `PUBSUB_EMULATOR_HOST` – Optional host:port for the local emulator.
+- `PUBSUB_REQUEST_TIMEOUT_MS` – Per-request timeout applied to Pub/Sub RPCs (default `10000`).
+- `PUBSUB_MAX_RETRIES` – Maximum retry attempts for transient Pub/Sub failures (default `3`).
+- `PUBSUB_CIRCUIT_BREAKER_FAILURE_THRESHOLD` – Consecutive failures required to open the circuit breaker (default `5`).
+- `PUBSUB_CIRCUIT_BREAKER_RESET_TIMEOUT_MS` – Cooldown window before the circuit breaker half-opens (default `30000`).
+- `PUBSUB_HEALTHCHECK_TIMEOUT_MS` – Timeout applied to health-check probes (default `5000`).
