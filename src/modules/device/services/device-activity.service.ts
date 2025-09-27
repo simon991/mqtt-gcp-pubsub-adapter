@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Device } from '../entities/device.entity';
 import { DeviceActivityRepository, CreateDeviceActivityInput } from '../repositories/device-activity.repository';
-import { DeviceRepository } from '../repositories/device.repository';
+import { DeviceService } from './device.service';
 import { DeviceEventType } from '../entities/device-activity.entity';
 
 const MAX_PAYLOAD_LENGTH = 4096;
@@ -12,7 +12,7 @@ export class DeviceActivityService {
 
   constructor(
     private readonly activityRepository: DeviceActivityRepository,
-    private readonly deviceRepository: DeviceRepository,
+    private readonly deviceService: DeviceService,
   ) {}
 
   async recordAuthSuccess(device: Device, remoteAddr?: string): Promise<void> {
@@ -80,7 +80,7 @@ export class DeviceActivityService {
   }
 
   async resolveDeviceByUsername(username: string): Promise<Device | null> {
-    return this.deviceRepository.findByUsername(username);
+    return this.deviceService.findByUsername(username);
   }
 
   async recordEvent(input: CreateDeviceActivityInput): Promise<void> {

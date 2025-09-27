@@ -4,12 +4,16 @@ import { UpdateDeviceDto } from '../dto/update-device.dto';
 import { ResetPasswordDto } from '../dto/reset-password.dto';
 import { DeviceRepository } from '../repositories/device.repository';
 import { Device } from '../entities/device.entity';
+import { DeviceLookupCacheService } from './device-lookup-cache.service';
 
 @Injectable()
 export class DeviceService {
   private readonly logger = new Logger(DeviceService.name);
 
-  constructor(private readonly deviceRepository: DeviceRepository) {}
+  constructor(
+    private readonly deviceRepository: DeviceRepository,
+    private readonly deviceLookupCache: DeviceLookupCacheService,
+  ) {}
 
   async create(createDeviceDto: CreateDeviceDto): Promise<Device> {
     this.logger.log(`Creating device: ${createDeviceDto.deviceName}`);
@@ -33,6 +37,7 @@ export class DeviceService {
     try {
       const device = await this.deviceRepository.create(createDeviceDto);
       this.logger.log(`Device created successfully: ${device.deviceName} (ID: ${device.id})`);
+      this.deviceLookupCache.cacheDevice(device);
       return device;
     } catch (error) {
       this.logger.error(`Failed to create device: ${createDeviceDto.deviceName}`, error);
@@ -54,11 +59,35 @@ export class DeviceService {
   }
 
   async findByUsername(username: string): Promise<Device | null> {
-    return this.deviceRepository.findByUsername(username);
+    const cached = this.deviceLookupCache.getByUsername(username);
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const device = await this.deviceRepository.findByUsername(username);
+    if (device) {
+      this.deviceLookupCache.cacheDevice(device);
+    } else {
+      this.deviceLookupCache.cacheNullForUsername(username);
+    }
+
+    return device;
   }
 
   async findByDeviceName(deviceName: string): Promise<Device | null> {
-    return this.deviceRepository.findByDeviceName(deviceName);
+    const cached = this.deviceLookupCache.getByDeviceName(deviceName);
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const device = await this.deviceRepository.findByDeviceName(deviceName);
+    if (device) {
+      this.deviceLookupCache.cacheDevice(device);
+    } else {
+      this.deviceLookupCache.cacheNullForDeviceName(deviceName);
+    }
+
+    return device;
   }
 
   async update(id: number, updateDeviceDto: UpdateDeviceDto): Promise<Device> {
@@ -94,6 +123,8 @@ export class DeviceService {
     }
 
     this.logger.log(`Device updated successfully: ${updatedDevice.deviceName} (ID: ${id})`);
+    this.deviceLookupCache.invalidateDevice(existingDevice);
+    this.deviceLookupCache.cacheDevice(updatedDevice);
     return updatedDevice;
   }
 
@@ -109,6 +140,7 @@ export class DeviceService {
     }
 
     this.logger.log(`Device removed successfully: ${device.deviceName} (ID: ${id})`);
+    this.deviceLookupCache.invalidateDevice(device);
   }
 
   async resetPassword(id: number, resetPasswordDto: ResetPasswordDto): Promise<void> {
@@ -123,15 +155,22 @@ export class DeviceService {
     }
 
     this.logger.log(`Password reset successfully for device: ${device.deviceName} (ID: ${id})`);
+    this.deviceLookupCache.invalidateDevice(device);
   }
 
   async validateCredentials(username: string, password: string): Promise<Device | null> {
-    const device = await this.deviceRepository.findByUsername(username);
+    const device = await this.findByUsername(username);
     if (!device || !device.isActive) {
       return null;
     }
 
     const isValid = await device.validatePassword(password);
-    return isValid ? device : null;
+    if (!isValid) {
+      return null;
+    }
+
+    // Cache the device again to refresh TTL after successful auth
+    this.deviceLookupCache.cacheDevice(device);
+    return device;
   }
 }

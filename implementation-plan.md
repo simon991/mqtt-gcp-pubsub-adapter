@@ -159,12 +159,10 @@ CREATE INDEX idx_device_activity_device_id ON device_activity(device_id);
 - ✅ **Device Activity Persistence**: Implemented `DeviceActivityRepository` and `DeviceActivityService`, updated `DeviceModule`, and instrumented MQTT auth/broker hooks and tests to record activity events end-to-end.
 - ✅ **Bun Test Configuration**: Added `bunfig.toml` to preload `reflect-metadata` and keep Jest setup lean.
 - ✅ **Documentation Refresh**: Expanded `README.md` with migration workflow and Compose usage; synced this implementation plan with the shipped work.
+- ✅ **Device Lookup Caching**: Added short-lived in-memory caches (configurable via `DEVICE_CACHE_TTL_MS`) for device authentication/authorization lookups with targeted unit coverage.
 
 **Remaining focus areas:**
-- ⚙️ **Caching & Lookup Optimization**: Add short-lived caches for device lookups used by auth/authorization to reduce database pressure.
 - 🧪 **Database E2E Coverage**: Extend integration tests to execute migrations against a test database and verify activity logging in real flows.
-- � **Runtime Observability**: Add metrics/health probes for the Pub/Sub bridge and MQTT broker once Pub/Sub integration work begins.
-- 🔐 **TLS & Hardening**: Revisit TLS enablement and connection auditing after the caching and Pub/Sub phases.
 
 ## Implementation Steps
 

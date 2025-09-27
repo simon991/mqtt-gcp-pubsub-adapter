@@ -1,15 +1,19 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { DeviceService } from './device.service';
 import { DeviceRepository } from '../repositories/device.repository';
 import { Device } from '../entities/device.entity';
 import { CreateDeviceDto } from '../dto/create-device.dto';
 import { UpdateDeviceDto } from '../dto/update-device.dto';
 import { ResetPasswordDto } from '../dto/reset-password.dto';
+import { DeviceLookupCacheService } from './device-lookup-cache.service';
 
 describe('DeviceService', () => {
   let deviceService: DeviceService;
   let mockDeviceRepository: jest.Mocked<DeviceRepository>;
+  let deviceLookupCache: DeviceLookupCacheService;
+  let configService: { get: jest.Mock };
 
   beforeEach(async () => {
     mockDeviceRepository = {
@@ -23,21 +27,37 @@ describe('DeviceService', () => {
       resetPassword: jest.fn(),
     } as any;
 
+    configService = {
+      get: jest.fn((key: string, defaultValue?: unknown) => {
+        if (key === 'deviceCacheTtlMs') {
+          return 1000;
+        }
+        return defaultValue;
+      }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DeviceService,
+        DeviceLookupCacheService,
         {
           provide: DeviceRepository,
           useValue: mockDeviceRepository,
+        },
+        {
+          provide: ConfigService,
+          useValue: configService,
         },
       ],
     }).compile();
 
     deviceService = module.get<DeviceService>(DeviceService);
+    deviceLookupCache = module.get<DeviceLookupCacheService>(DeviceLookupCacheService);
   });
 
   afterEach(() => {
     jest.clearAllMocks();
+    deviceLookupCache.clear();
   });
 
   describe('create', () => {
@@ -113,6 +133,72 @@ describe('DeviceService', () => {
       mockDeviceRepository.findById.mockResolvedValue(null);
 
       await expect(deviceService.findById(999)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('findByUsername caching', () => {
+    const username = 'cache-user';
+
+    it('should cache device results within TTL', async () => {
+      const device = {
+        id: 1,
+        username,
+        deviceName: 'cached-device',
+        isActive: true,
+        validatePassword: jest.fn(),
+      } as unknown as Device;
+
+      mockDeviceRepository.findByUsername.mockResolvedValue(device);
+
+      const first = await deviceService.findByUsername(username);
+      const second = await deviceService.findByUsername(username);
+
+      expect(first).toEqual(device);
+      expect(second).toEqual(expect.objectContaining({ id: 1, username }));
+      expect(mockDeviceRepository.findByUsername).toHaveBeenCalledTimes(1);
+    });
+
+    it('should cache null results to prevent repeated lookups', async () => {
+      mockDeviceRepository.findByUsername.mockResolvedValue(null);
+
+      const first = await deviceService.findByUsername(username);
+      const second = await deviceService.findByUsername(username);
+
+      expect(first).toBeNull();
+      expect(second).toBeNull();
+      expect(mockDeviceRepository.findByUsername).toHaveBeenCalledTimes(1);
+    });
+
+    it('should refresh cache after TTL expires', async () => {
+      jest.useFakeTimers();
+      const baseTime = Date.now();
+      jest.setSystemTime(baseTime);
+
+      try {
+        const device = {
+          id: 1,
+          username,
+          deviceName: 'cached-device',
+          isActive: true,
+          validatePassword: jest.fn(),
+        } as unknown as Device;
+
+        mockDeviceRepository.findByUsername.mockResolvedValue(device);
+
+        await deviceService.findByUsername(username);
+        expect(mockDeviceRepository.findByUsername).toHaveBeenCalledTimes(1);
+
+        jest.setSystemTime(baseTime + 1500);
+
+        mockDeviceRepository.findByUsername.mockResolvedValue({ ...device, id: 2 } as Device);
+
+        const refreshed = await deviceService.findByUsername(username);
+
+        expect(refreshed?.id).toBe(2);
+        expect(mockDeviceRepository.findByUsername).toHaveBeenCalledTimes(2);
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 
@@ -227,6 +313,32 @@ describe('DeviceService', () => {
       expect(mockDeviceRepository.findByUsername).toHaveBeenCalledWith('test-user');
       expect(device.validatePassword).toHaveBeenCalledWith('correct-password');
       expect(result).toEqual(device);
+    });
+
+    it('should reuse cached device between credential checks', async () => {
+      const device = {
+        id: 1,
+        username: 'cache-user',
+        deviceName: 'cache-device',
+        isActive: true,
+        validatePassword: jest.fn().mockResolvedValue(true),
+      } as any;
+
+      mockDeviceRepository.findByUsername.mockResolvedValue(device);
+
+      const first = await deviceService.validateCredentials('cache-user', 'secret');
+      expect(first).toEqual(device);
+
+      mockDeviceRepository.findByUsername.mockResolvedValue({
+        ...device,
+        id: 2,
+      });
+
+      const second = await deviceService.validateCredentials('cache-user', 'secret');
+
+      expect(second).toEqual(expect.objectContaining({ id: 1 }));
+      expect(mockDeviceRepository.findByUsername).toHaveBeenCalledTimes(1);
+      expect(device.validatePassword).toHaveBeenCalledTimes(2);
     });
 
     it('should return null for invalid password', async () => {

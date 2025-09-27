@@ -101,7 +101,7 @@ describe('DeviceModule Integration', () => {
 
     // Test finding device by username
     const foundByUsername = await deviceService.findByUsername(createDto.username);
-    expect(foundByUsername).toBe(mockCreatedDevice);
+    expect(foundByUsername).toEqual(expect.objectContaining({ id: mockCreatedDevice.id }));
 
     // Test credential validation
     mockCreatedDevice.validatePassword.mockResolvedValue(true);
@@ -109,7 +109,7 @@ describe('DeviceModule Integration', () => {
       createDto.username,
       createDto.password,
     );
-    expect(validCredentials).toBe(mockCreatedDevice);
+    expect(validCredentials).toEqual(expect.objectContaining({ id: mockCreatedDevice.id }));
     expect(mockCreatedDevice.validatePassword).toHaveBeenCalledWith(createDto.password);
 
     // Test invalid credentials

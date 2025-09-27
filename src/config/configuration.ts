@@ -18,6 +18,9 @@ export interface AppConfig {
   mqttWsPort: number;
   mqttTlsPort: number;
   mqttWssPort: number;
+
+  // Caching
+  deviceCacheTtlMs: number;
   
   // Pub/Sub
   googleCloudProjectId: string;
@@ -42,6 +45,9 @@ export const configuration = (): AppConfig => ({
   mqttWsPort: parseInt(process.env.MQTT_WS_PORT || '8080', 10),
   mqttTlsPort: parseInt(process.env.MQTT_TLS_PORT || '8883', 10),
   mqttWssPort: parseInt(process.env.MQTT_WSS_PORT || '8443', 10),
+
+  // Caching
+  deviceCacheTtlMs: parseInt(process.env.DEVICE_CACHE_TTL_MS || '5000', 10),
   
   // Pub/Sub
   googleCloudProjectId: process.env.GOOGLE_CLOUD_PROJECT_ID || 'mqtt-adapter-dev',
@@ -66,6 +72,9 @@ export const validationSchema = Joi.object({
   MQTT_WS_PORT: Joi.number().port().default(8080),
   MQTT_TLS_PORT: Joi.number().port().default(8883),
   MQTT_WSS_PORT: Joi.number().port().default(8443),
+
+  // Caching
+  DEVICE_CACHE_TTL_MS: Joi.number().integer().min(0).default(5000),
   
   // Pub/Sub
   GOOGLE_CLOUD_PROJECT_ID: Joi.string().required(),
