@@ -2,7 +2,7 @@ version: "3.9"
 
 services:
   postgres:
-    image: postgres:15-alpine
+    image: postgres:16-alpine
     container_name: mqtt-pubsub-postgres
     environment:
       POSTGRES_USER: ${DATABASE_USERNAME:-postgres}

@@ -46,14 +46,18 @@ bun run migration:revert
 
 ## Testing
 
-The test suite is powered by Bun’s built-in `bun test` runner. MQTT-related specs spin up a real `rmqtt-js` broker and interact with it using the official `mqtt` client library—no mocks—so hook behaviour is verified end-to-end.
+Tests run through Jest via the project’s Bun scripts. The `test` family of commands now launches Node with `--experimental-vm-modules` so the in-memory PGlite Postgres driver can be loaded during database integration specs.
 
-- Unit and integration tests: `bun test src`
-- Individual MQTT spec: `bun test src/modules/mqtt/services/mqtt-broker.service.spec.ts`
+- Full suite: `bun run test`
+- Watch mode: `bun run test:watch`
+- Coverage report: `bun run test:cov`
+- Focus a single file: `bun run test -- src/modules/device/device.module.integration.spec.ts`
+
+The device integration suite executes the real TypeORM migrations against an in-memory PGlite database, then exercises the device lifecycle and activity logging services end-to-end. MQTT-related specs still spin up a live `rmqtt-js` broker and interact with it using the official `mqtt` client library, so authentication and authorization hooks are verified without mocks.
 
 Shared helpers for MQTT tests live in `src/modules/mqtt/test-utils/mqtt-test.utils.ts`. These utilities handle port allocation, client lifecycle management, and polling assertions so the service specs stay focused on behaviour.
 
-> **Tip:** Because the tests start an actual broker instance, avoid running multiple MQTT specs in parallel outside the default sequential Bun runner.
+> **Tip:** Each suite starts real infrastructure (broker or database), so keep test runs sequential and prefer targeting individual files when you only need a subset.
 
 ## Project Structure
 

@@ -126,6 +126,15 @@ CREATE INDEX idx_device_activity_device_id ON device_activity(device_id);
 - ✅ **Device Authentication Rules**: Enforced clientId = username requirement
 - ✅ **Comprehensive Logging**: Connection, authentication, and message lifecycle logging
 - ✅ **Complete Test Coverage**: All MQTT specs run against a real client with shared helpers and pass consistently
+- ✅ **Containerization Tooling**: Added multi-stage `Dockerfile`, wired Compose build context, and documented the workflow in `README.md`.
+- ✅ **Local Orchestration**: Introduced `docker-compose.yml` with Postgres, Google Pub/Sub emulator (using the Java-enabled `google/cloud-sdk:emulators` image), and the application service.
+- ✅ **TypeORM Lifecycle**: Created `database/providers/typeorm-data-source.ts`, CLI runner scripts (`migration:run`, `migration:revert`, `seed:run`), and committed the inaugural migration `1758989462901-DeviceSchema` with indexes and enum support.
+- ✅ **Seed Data**: Added `database/seeds/seed-initial-data.ts` to provision a demo device for quick local testing.
+- ✅ **Device Activity Persistence**: Implemented `DeviceActivityRepository` and `DeviceActivityService`, updated `DeviceModule`, and instrumented MQTT auth/broker hooks and tests to record activity events end-to-end.
+- ✅ **Bun Test Configuration**: Added `bunfig.toml` to preload `reflect-metadata` and keep Jest setup lean.
+- ✅ **Documentation Refresh**: Expanded `README.md` with migration workflow and Compose usage; synced this implementation plan with the shipped work.
+- ✅ **Device Lookup Caching**: Added short-lived in-memory caches (configurable via `DEVICE_CACHE_TTL_MS`) for device authentication/authorization lookups with targeted unit coverage.
+- ✅ **Database E2E Coverage**: Added a PGlite-backed integration suite that boots the real TypeORM migrations against an in-memory Postgres instance, exercises the device lifecycle services, and verifies activity logging with hashed credentials. Jest now runs through the project scripts via Node’s `--experimental-vm-modules` flag so the WASM driver can load during tests.
 
 **Key Files Created:**
 - `src/config/mqtt.config.ts` - MQTT configuration with TLS support
@@ -147,22 +156,6 @@ CREATE INDEX idx_device_activity_device_id ON device_activity(device_id);
 - ✅ **Device Integration**: 3/3 tests passing (build artifact issues resolved)
 - ✅ **Overall**: 84/84 tests passing (MQTT suites exercise a live broker end-to-end)
 
-### 🚧 Phase 2.5: Stabilization & Infrastructure Hardening (IN PROGRESS)
-
-**Status:** ⚠️ Major stabilization work landed; a few optimizations remain in flight.
-
-**Delivered in this phase:**
-- ✅ **Containerization Tooling**: Added multi-stage `Dockerfile`, wired Compose build context, and documented the workflow in `README.md`.
-- ✅ **Local Orchestration**: Introduced `docker-compose.yml` with Postgres, Google Pub/Sub emulator (using the Java-enabled `google/cloud-sdk:emulators` image), and the application service.
-- ✅ **TypeORM Lifecycle**: Created `database/providers/typeorm-data-source.ts`, CLI runner scripts (`migration:run`, `migration:revert`, `seed:run`), and committed the inaugural migration `1758989462901-DeviceSchema` with indexes and enum support.
-- ✅ **Seed Data**: Added `database/seeds/seed-initial-data.ts` to provision a demo device for quick local testing.
-- ✅ **Device Activity Persistence**: Implemented `DeviceActivityRepository` and `DeviceActivityService`, updated `DeviceModule`, and instrumented MQTT auth/broker hooks and tests to record activity events end-to-end.
-- ✅ **Bun Test Configuration**: Added `bunfig.toml` to preload `reflect-metadata` and keep Jest setup lean.
-- ✅ **Documentation Refresh**: Expanded `README.md` with migration workflow and Compose usage; synced this implementation plan with the shipped work.
-- ✅ **Device Lookup Caching**: Added short-lived in-memory caches (configurable via `DEVICE_CACHE_TTL_MS`) for device authentication/authorization lookups with targeted unit coverage.
-
-**Remaining focus areas:**
-- 🧪 **Database E2E Coverage**: Extend integration tests to execute migrations against a test database and verify activity logging in real flows.
 
 ## Implementation Steps
 

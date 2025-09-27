@@ -15,6 +15,9 @@ export class DeviceRepository implements IDeviceRepository {
 
   async create(createDeviceDto: CreateDeviceDto): Promise<Device> {
     const device = this.deviceRepository.create(createDeviceDto);
+    if (createDeviceDto.password) {
+      device.password = createDeviceDto.password;
+    }
     return this.deviceRepository.save(device);
   }
 
@@ -44,7 +47,12 @@ export class DeviceRepository implements IDeviceRepository {
       return null;
     }
 
-    Object.assign(device, updateDeviceDto);
+    const { password, ...rest } = updateDeviceDto;
+    Object.assign(device, rest);
+
+    if (password) {
+      device.password = password;
+    }
     return this.deviceRepository.save(device);
   }
 
