@@ -58,20 +58,55 @@ export const connectTestClient = async (
     ...overrides,
   };
 
-  return new Promise<MqttClient>((resolve, reject) => {
-    const client = mqtt.connect(`mqtt://127.0.0.1:${tcpPort}`, options);
+  const maxAttempts = 5;
+  const retryDelayMs = 75;
 
-    client.once('connect', () => {
-      if (clients) {
-        clients.push(client);
-      }
-      resolve(client);
-    });
+  const attemptConnection = (attempt: number): Promise<MqttClient> => {
+    return new Promise<MqttClient>((resolve, reject) => {
+      const client = mqtt.connect(`mqtt://127.0.0.1:${tcpPort}`, options);
 
-    client.once('error', (error) => {
-      client.end(true, () => reject(error));
+      let settled = false;
+
+      const finalizeResolve = () => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        if (clients) {
+          clients.push(client);
+        }
+        resolve(client);
+      };
+
+      const finalizeReject = (error: Error) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        client.end(true, () => {
+          if (attempt < maxAttempts) {
+            setTimeout(() => {
+              attemptConnection(attempt + 1).then(resolve).catch(reject);
+            }, retryDelayMs);
+          } else {
+            reject(error);
+          }
+        });
+      };
+
+      client.once('connect', finalizeResolve);
+      client.once('error', (err) => {
+        const error = err instanceof Error ? err : new Error(String(err));
+        finalizeReject(error);
+      });
+
+      client.once('close', () => {
+        finalizeReject(new Error('Connection closed'));
+      });
     });
-  });
+  };
+
+  return attemptConnection(1);
 };
 
 export const expectConnectionFailure = async (

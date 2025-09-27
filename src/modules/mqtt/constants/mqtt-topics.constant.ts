@@ -3,13 +3,18 @@ export const MQTT_TOPICS = {
   // Topics devices can publish to
   PUBLISH_ALLOWED: {
     EVENT: 'event',
-    TELEMETRY: 'telemetry', 
+    TELEMETRY: 'telemetry',
     COMMAND_RESPONSE: 'command-response',
   },
-  
+
+  // Topics devices can subscribe to
+  SUBSCRIBE_ALLOWED: {
+    SYSTEM_BROADCAST: '$SYS/broadcast',
+  },
+
   // Topic pattern devices can subscribe to (only their own device)
   COMMAND_PATTERN: 'command/{deviceName}',
-  
+
   // System topics (denied for device publishing)
   SYSTEM_PREFIX: '$SYS',
 } as const;
@@ -27,7 +32,12 @@ export const isAllowedPublishTopic = (topic: string): boolean => {
 // Helper function to check if device can subscribe to topic
 export const canDeviceSubscribeToTopic = (deviceName: string, topicFilter: string): boolean => {
   const expectedCommandTopic = createCommandTopic(deviceName);
-  return topicFilter === expectedCommandTopic;
+  if (topicFilter === expectedCommandTopic) {
+    return true;
+  }
+
+  const allowedSystemTopics = Object.values(MQTT_TOPICS.SUBSCRIBE_ALLOWED) as string[];
+  return allowedSystemTopics.includes(topicFilter);
 };
 
 // Helper function to check if topic is system topic

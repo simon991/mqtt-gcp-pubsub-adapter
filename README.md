@@ -59,6 +59,15 @@ Shared helpers for MQTT tests live in `src/modules/mqtt/test-utils/mqtt-test.uti
 
 > **Tip:** Each suite starts real infrastructure (broker or database), so keep test runs sequential and prefer targeting individual files when you only need a subset.
 
+### MQTT topic authorization
+
+Device sessions are restricted to a minimal topic surface:
+
+- **Subscribe**: `command/{DEVICE_NAME}` and the system broadcast channel `$SYS/broadcast`.
+- **Publish**: `event`, `telemetry`, and `command-response`.
+
+All other topics are rejected by the authorization hooks and covered by unit/integration tests.
+
 ## Project Structure
 
 - `src/modules/device` – Device entities, DTOs, repository, service, and integration tests.

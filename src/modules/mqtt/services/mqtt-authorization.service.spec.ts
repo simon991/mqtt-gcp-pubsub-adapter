@@ -8,6 +8,7 @@ import { DeviceService } from '../../device/services/device.service';
 import { DeviceActivityService } from '../../device/services/device-activity.service';
 import type { SessionInfo, SubscriptionInfo, MqttMessage } from 'rmqtt-js';
 import { connectTestClient, endClient, getFreePort, waitFor } from '../test-utils/mqtt-test.utils';
+import { MQTT_TOPICS } from '../constants/mqtt-topics.constant';
 
 const createMockDevice = (overrides: Partial<Record<string, unknown>> = {}) => ({
   id: 1,
@@ -29,6 +30,8 @@ type ActivityServiceMock = {
 };
 
 describe('MqttAuthorizationService', () => {
+  const SYSTEM_TOPIC = MQTT_TOPICS.SUBSCRIBE_ALLOWED.SYSTEM_BROADCAST;
+
   describe('unit tests', () => {
     let service: MqttAuthorizationService;
     let deviceService: DeviceService;
@@ -115,7 +118,7 @@ describe('MqttAuthorizationService', () => {
 
         expect(result).toEqual({
           allow: false,
-          reason: 'Access denied. Only allowed to subscribe to: command/device-123',
+          reason: 'Access denied. Only allowed to subscribe to: command/device-123 or $SYS/broadcast',
         });
         expect(activityService.recordSubscription).not.toHaveBeenCalled();
       });
@@ -143,7 +146,7 @@ describe('MqttAuthorizationService', () => {
 
         expect(result).toEqual({
           allow: false,
-          reason: 'Access denied. Only allowed to subscribe to: command/device-123',
+          reason: 'Access denied. Only allowed to subscribe to: command/device-123 or $SYS/broadcast',
         });
         expect(activityService.recordSubscription).not.toHaveBeenCalled();
       });
@@ -157,9 +160,28 @@ describe('MqttAuthorizationService', () => {
 
         expect(result).toEqual({
           allow: false,
-          reason: 'Access denied. Only allowed to subscribe to: command/device-123',
+          reason: 'Access denied. Only allowed to subscribe to: command/device-123 or $SYS/broadcast',
         });
         expect(activityService.recordSubscription).not.toHaveBeenCalled();
+      });
+
+      it('should allow subscription to system broadcast topic', async () => {
+        const session = createSession('device-123');
+        const subscription = createSubscription(SYSTEM_TOPIC);
+        (deviceService.findByUsername as jest.Mock).mockResolvedValue(createMockDevice());
+
+        const result = await service.authorizeSubscription(session, subscription);
+
+        expect(result).toEqual({
+          allow: true,
+          qos: 0,
+          reason: 'Authorized for system topic',
+        });
+        expect(deviceService.findByUsername).toHaveBeenCalledWith('device-123');
+        expect(activityService.recordSubscription).toHaveBeenCalledWith(
+          expect.objectContaining({ deviceName: 'device-123' }),
+          SYSTEM_TOPIC,
+        );
       });
 
       it('should handle device service errors gracefully', async () => {
@@ -277,6 +299,7 @@ describe('MqttAuthorizationService', () => {
 
     const DEVICE_USERNAME = 'device-123';
     const DEVICE_COMMAND_TOPIC = `command/${DEVICE_USERNAME}`;
+  const SYSTEM_TOPIC = MQTT_TOPICS.SUBSCRIBE_ALLOWED.SYSTEM_BROADCAST;
 
     let authorizeSubscriptionSpy: jest.SpyInstance;
     let authorizePublishSpy: jest.SpyInstance;
@@ -385,6 +408,32 @@ describe('MqttAuthorizationService', () => {
       );
     });
 
+    it('should allow subscription to the system topic', async () => {
+      deviceService.findByUsername.mockResolvedValue(createMockDevice());
+
+      const client = await connectClient({ username: DEVICE_USERNAME, clientId: DEVICE_USERNAME });
+
+      const { error, granted } = await new Promise<{ error?: Error; granted: ISubscriptionGrant[] }>((resolve) => {
+        client.subscribe(SYSTEM_TOPIC, { qos: 0 }, (subscribeError, grantedTopics) => {
+          resolve({ error: subscribeError ?? undefined, granted: grantedTopics ?? [] });
+        });
+      });
+
+      expect(error).toBeUndefined();
+      expect(granted[0]?.qos).toBe(0);
+
+      await waitFor(() => {
+        expect(deviceService.findByUsername).toHaveBeenCalledWith(DEVICE_USERNAME);
+        expect(authorizeSubscriptionSpy).toHaveBeenCalled();
+      });
+
+      const resolved = await authorizeSubscriptionSpy.mock.results.at(-1)?.value;
+      expect(resolved).toBeDefined();
+      expect(await resolved!).toEqual(
+        expect.objectContaining({ allow: true, reason: 'Authorized for system topic' }),
+      );
+    });
+
     it('should reject subscription to another device command topic', async () => {
       deviceService.findByUsername.mockResolvedValue(createMockDevice());
 
@@ -408,7 +457,7 @@ describe('MqttAuthorizationService', () => {
       expect(await resolved!).toEqual(
         expect.objectContaining({
           allow: false,
-          reason: 'Access denied. Only allowed to subscribe to: command/device-123',
+          reason: 'Access denied. Only allowed to subscribe to: command/device-123 or $SYS/broadcast',
         }),
       );
       expect(activityService.recordSubscription).not.toHaveBeenCalled();

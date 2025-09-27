@@ -155,8 +155,10 @@ describe('MqttBrokerService', () => {
 
     const client = await connectClient();
 
+  const commandTopic = `command/${client.options?.username ?? 'test-device'}`;
+
     await new Promise<void>((resolve, reject) => {
-      client.subscribe('event/test-device', { qos: 0 }, (error) => {
+      client.subscribe(commandTopic, { qos: 0 }, (error) => {
         if (error) {
           reject(error);
         } else {
@@ -168,7 +170,7 @@ describe('MqttBrokerService', () => {
     await waitFor(() => {
       expect(authorizationService.authorizeSubscription).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ topicFilter: 'event/test-device' }),
+        expect.objectContaining({ topicFilter: commandTopic }),
       );
     });
 
@@ -177,7 +179,7 @@ describe('MqttBrokerService', () => {
       client.once('message', (_topic, message) => resolve(message.toString()));
     });
 
-    await service.publishMessage('event/test-device', payload);
+    await service.publishMessage(commandTopic, payload);
 
     await expect(received).resolves.toBe(payload);
   });

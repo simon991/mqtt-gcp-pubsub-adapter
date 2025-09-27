@@ -31,7 +31,7 @@ Device <- MQTT (command/DEVICE_NAME) <- NestJS <- Pub/Sub (command topic)
 ### MQTT Broker Requirements
 - **Authentication**: Devices must be registered in PostgreSQL with username/password
 - **Topic Authorization**:
-  - Devices can only subscribe to: `command/{DEVICE_NAME}` (their own device name)
+   - Devices can only subscribe to: `command/{DEVICE_NAME}` (their own device name) and the system broadcast topic `$SYS/broadcast`
   - Devices can only publish to: `event`, `telemetry`, `command-response`
 - **Integration**: Use rmqtt-js for MQTT broker functionality
 

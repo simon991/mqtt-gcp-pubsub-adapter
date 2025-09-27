@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { DeviceService } from '../../device/services/device.service';
 import { DeviceActivityService } from '../../device/services/device-activity.service';
 import {
+  MQTT_TOPICS,
+  createCommandTopic,
   isAllowedPublishTopic,
   canDeviceSubscribeToTopic,
   isSystemTopic,
@@ -57,8 +59,16 @@ export class MqttAuthorizationService {
         };
       }
 
+      const expectedCommandTopic = createCommandTopic(device.deviceName);
+      const allowedSystemTopics = Object.values(MQTT_TOPICS.SUBSCRIBE_ALLOWED) as string[];
+
       // Check if device can subscribe to this topic
       if (canDeviceSubscribeToTopic(device.deviceName, topicFilter)) {
+        const isCommandTopic = topicFilter === expectedCommandTopic;
+        const reason = isCommandTopic
+          ? 'Authorized for device command topic'
+          : 'Authorized for system topic';
+
         this.logger.log(
           `Subscription authorized: username=${username}, deviceName=${device.deviceName}, topicFilter=${topicFilter}`,
         );
@@ -66,7 +76,7 @@ export class MqttAuthorizationService {
         return {
           allow: true,
           qos: Math.min(qos, 1), // Cap QoS at 1 for performance
-          reason: 'Authorized for device command topic',
+          reason,
         };
       } else {
         this.logger.warn(
@@ -74,7 +84,7 @@ export class MqttAuthorizationService {
         );
         return {
           allow: false,
-          reason: `Access denied. Only allowed to subscribe to: command/${device.deviceName}`,
+          reason: `Access denied. Only allowed to subscribe to: ${expectedCommandTopic} or ${allowedSystemTopics.join(', ')}`,
         };
       }
     } catch (error) {
