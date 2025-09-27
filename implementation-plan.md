@@ -1,0 +1,416 @@
+# MQTT-PubSub Adapter Implementation Plan
+
+## Overview
+This project implements a NestJS-based MQTT adapter running on Bun runtime that serves as a bridge between IoT devices (via MQTT) and Google Cloud Pub/Sub. It provides device authentication, topic authorization, and message forwarding in both directions.
+
+## Bun Runtime Considerations
+- **Native Modules**: rmqtt-js uses native Rust bindings via NEON - ensure Bun compatibility
+- **Package Management**: Use `bun install` instead of `npm install`
+- **TypeScript**: Bun has built-in TypeScript support, no need for ts-node
+- **Performance**: Leverage Bun's faster startup and runtime performance
+- **Hot Reload**: Use `bun --hot` for development
+- **Docker**: Use Bun's official Docker image as base
+
+## Architecture
+
+### Core Components
+1. **NestJS Application** - Main application framework
+2. **MQTT Broker** - Using rmqtt-js for high-performance MQTT handling
+3. **PostgreSQL Database** - Device registration and authentication storage
+4. **Google Pub/Sub Integration** - Message forwarding and command distribution
+5. **Docker Compose Setup** - Local development environment
+
+### Message Flow
+```
+Device -> MQTT (event/telemetry/command-response) -> NestJS -> Pub/Sub
+Device <- MQTT (command/DEVICE_NAME) <- NestJS <- Pub/Sub (command topic)
+```
+
+## Detailed Requirements
+
+### MQTT Broker Requirements
+- **Authentication**: Devices must be registered in PostgreSQL with username/password
+- **Topic Authorization**:
+  - Devices can only subscribe to: `command/{DEVICE_NAME}` (their own device name)
+  - Devices can only publish to: `event`, `telemetry`, `command-response`
+- **Integration**: Use rmqtt-js for MQTT broker functionality
+
+### Database Schema
+```sql
+-- Device registration table
+CREATE TABLE devices (
+  id SERIAL PRIMARY KEY,
+  device_name VARCHAR(255) UNIQUE NOT NULL,
+  username VARCHAR(255) UNIQUE NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  is_active BOOLEAN DEFAULT true,
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Optional: Device activity log
+CREATE TABLE device_activity (
+  id SERIAL PRIMARY KEY,
+  device_id INTEGER REFERENCES devices(id),
+  event_type VARCHAR(50) NOT NULL, -- 'connect', 'disconnect', 'publish', 'subscribe'
+  topic VARCHAR(255),
+  timestamp TIMESTAMP DEFAULT NOW()
+);
+```
+
+### Pub/Sub Integration
+- **Outbound Topics** (MQTT -> Pub/Sub):
+  - `event` -> `mqtt-events` Pub/Sub topic
+  - `telemetry` -> `mqtt-telemetry` Pub/Sub topic
+  - `command-response` -> `mqtt-command-responses` Pub/Sub topic
+- **Inbound Topics** (Pub/Sub -> MQTT):
+  - `command` Pub/Sub topic -> `command/{device_name}` MQTT topic
+  - Message attributes must include device username for routing
+
+## Implementation Steps
+
+### Phase 1: Project Setup
+1. **Initialize NestJS Project for Bun**
+   - Use `bun create` or manual setup for NestJS with Bun
+   - Verify rmqtt-js compatibility with Bun runtime
+   - Configure TypeScript (Bun native support), ESLint, Prettier
+   - Set up proper module resolution for Bun
+   - Configure bun.lockb for dependency management
+
+2. **Database Setup with Best Practices**
+   - Install TypeORM with PostgreSQL driver (ensure Bun compatibility)
+   - Implement proper repository pattern with interfaces
+   - Use database configuration factory pattern
+   - Set up proper database migrations with versioning
+   - Implement proper transaction management
+   - Create comprehensive seed data with proper error handling
+
+3. **Docker Compose Configuration**
+   - PostgreSQL container with persistent volume and proper initialization
+   - Google Pub/Sub emulator container with health checks
+   - Bun-based application container (use official Bun image)
+   - Proper networking, environment variables, and service dependencies
+   - Development vs production configurations
+
+### Phase 2: Core MQTT Integration
+1. **MQTT Broker Service with Proper Architecture**
+   - Create dedicated MQTT module with clear separation of concerns
+   - Implement MQTT service as singleton with proper lifecycle management
+   - Use dependency injection for all dependencies (no hard coupling)
+   - Implement proper error handling and logging
+   - Create interfaces for all MQTT-related services
+   - Configure multi-protocol listeners (TCP, WebSocket) with proper validation
+   - Implement graceful startup/shutdown with proper cleanup
+
+2. **Authentication Hook with Security Best Practices**
+   - Implement repository pattern for device authentication
+   - Use proper password hashing with salt (bcrypt with proper rounds)
+   - Implement rate limiting to prevent brute force attacks
+   - Add proper error handling without information leakage
+   - Implement audit logging for authentication attempts
+   - Use proper async/await patterns
+   - Implement connection pooling for database queries
+
+3. **Authorization Hooks with Validation**
+   - Create dedicated authorization service with clear interfaces
+   - Implement proper topic validation with regex patterns
+   - Use enums for allowed topics (avoid magic strings)
+   - Implement proper error responses with security considerations
+   - Add comprehensive logging for authorization decisions
+   - Create reusable validation functions
+   - Implement caching for frequently accessed device data
+
+### Phase 3: Pub/Sub Integration with Enterprise Patterns
+1. **Pub/Sub Service Architecture**
+   - Create dedicated Pub/Sub module with proper abstraction
+   - Implement factory pattern for client configuration (emulator vs production)
+   - Use configuration service for environment-specific settings
+   - Implement proper error handling and retry mechanisms
+   - Add connection health monitoring and circuit breaker pattern
+   - Create interfaces for message publishing and subscription
+   - Implement proper resource cleanup and connection pooling
+
+2. **Message Forwarding (MQTT -> Pub/Sub) with Reliability**
+   - Implement message transformer service with proper validation
+   - Use proper async message processing with queue management
+   - Add message deduplication and idempotency handling
+   - Implement proper error handling with dead letter queues
+   - Add comprehensive message tracking and correlation IDs
+   - Use proper serialization with schema validation
+   - Implement batch processing for performance optimization
+   - Add proper monitoring and metrics collection
+
+3. **Command Distribution (Pub/Sub -> MQTT) with Resilience**
+   - Implement proper subscription management with auto-recovery
+   - Use message acknowledgment patterns properly
+   - Add proper device lookup caching with TTL
+   - Implement proper error handling and retry logic
+   - Add message ordering guarantees where needed
+   - Use proper concurrent processing with back-pressure
+   - Implement proper cleanup for disconnected devices
+
+### Phase 4: Device Management API with Production-Ready Patterns
+1. **REST API with Best Practices**
+   - Implement proper controller-service-repository pattern
+   - Use DTOs for all request/response objects with validation
+   - Implement proper HTTP status codes and error responses
+   - Add comprehensive API documentation with OpenAPI/Swagger
+   - Implement proper pagination for list endpoints
+   - Use proper HTTP methods and RESTful conventions
+   - Add API versioning strategy from the start
+   
+   **Endpoints:**
+   - `POST /api/v1/devices` - Register new device
+   - `GET /api/v1/devices` - List registered devices (with pagination)
+   - `GET /api/v1/devices/:id` - Get device details
+   - `PUT /api/v1/devices/:id` - Update device details
+   - `PATCH /api/v1/devices/:id/status` - Activate/deactivate device
+   - `POST /api/v1/devices/:id/reset-password` - Reset device password
+   - `GET /api/v1/devices/:id/activity` - Get device activity log
+
+2. **Security and Validation with Enterprise Standards**
+   - Implement proper DTO validation with class-validator and class-transformer
+   - Add custom validation decorators for business rules
+   - Use proper password policies and validation
+   - Implement API authentication with JWT tokens and refresh tokens
+   - Add role-based access control (RBAC) for different user types
+   - Implement rate limiting with Redis backend
+   - Add request/response logging with proper sanitization
+   - Implement CORS policies properly
+   - Add security headers (helmet middleware)
+   - Implement input sanitization and XSS protection
+
+### Phase 5: Configuration, Monitoring, and Testing with Production Standards
+1. **Configuration Management with Validation**
+   - Use NestJS ConfigModule with proper typing
+   - Implement configuration validation schemas with Joi or class-validator
+   - Use proper environment variable naming conventions
+   - Implement configuration hot-reloading for non-critical settings
+   - Add configuration documentation and examples
+   - Implement secure secret management (no secrets in code)
+   - Use proper configuration hierarchy (defaults < env < files)
+   - Add configuration validation at startup
+
+2. **Comprehensive Logging and Monitoring**
+   - Implement structured logging with Winston and proper log levels
+   - Use correlation IDs for request tracing
+   - Implement proper log rotation and retention
+   - Add business metrics and KPIs tracking
+   - Implement health checks with dependencies (DB, Pub/Sub, MQTT)
+   - Add performance monitoring and profiling
+   - Implement proper error tracking and alerting
+   - Add audit logging for security events
+   - Use proper log aggregation for production
+
+3. **Comprehensive Testing Strategy**
+   - **Unit Tests**: Test all services, controllers, and utilities in isolation
+   - **Integration Tests**: Test database operations, Pub/Sub integration, MQTT flows
+   - **E2E Tests**: Test complete workflows from device registration to message flow
+   - **Contract Tests**: Test API contracts and message schemas
+   - **Performance Tests**: Load testing for concurrent connections and message throughput
+   - **Security Tests**: Test authentication, authorization, and input validation
+   - **Chaos Testing**: Test system resilience and failure scenarios
+   - Use proper test data management and cleanup
+   - Implement test coverage reporting with meaningful thresholds
+
+## File Structure (NestJS Best Practices)
+```
+src/
+├── app.module.ts
+├── main.ts
+├── config/
+│   ├── configuration.ts           # Centralized config
+│   ├── validation.ts              # Config validation schemas
+│   ├── database.config.ts
+│   ├── mqtt.config.ts
+│   └── pubsub.config.ts
+├── modules/
+│   ├── device/
+│   │   ├── device.module.ts
+│   │   ├── controllers/
+│   │   │   └── device.controller.ts
+│   │   ├── services/
+│   │   │   ├── device.service.ts
+│   │   │   └── device-auth.service.ts
+│   │   ├── repositories/
+│   │   │   ├── device.repository.ts
+│   │   │   └── device.repository.interface.ts
+│   │   ├── entities/
+│   │   │   ├── device.entity.ts
+│   │   │   └── device-activity.entity.ts
+│   │   ├── dto/
+│   │   │   ├── create-device.dto.ts
+│   │   │   ├── update-device.dto.ts
+│   │   │   └── device-response.dto.ts
+│   │   ├── interfaces/
+│   │   └── constants/
+│   ├── mqtt/
+│   │   ├── mqtt.module.ts
+│   │   ├── services/
+│   │   │   ├── mqtt-broker.service.ts
+│   │   │   ├── mqtt-auth.service.ts
+│   │   │   └── mqtt-message.service.ts
+│   │   ├── hooks/
+│   │   │   ├── authentication.hook.ts
+│   │   │   ├── authorization.hook.ts
+│   │   │   └── message-publish.hook.ts
+│   │   ├── interfaces/
+│   │   ├── constants/
+│   │   │   └── mqtt-topics.constant.ts
+│   │   └── types/
+│   ├── pubsub/
+│   │   ├── pubsub.module.ts
+│   │   ├── services/
+│   │   │   ├── pubsub-client.service.ts
+│   │   │   ├── message-forwarder.service.ts
+│   │   │   └── command-distributor.service.ts
+│   │   ├── interfaces/
+│   │   ├── types/
+│   │   └── constants/
+│   ├── health/
+│   │   ├── health.module.ts
+│   │   ├── health.controller.ts
+│   │   └── indicators/
+│   └── auth/                      # If API authentication needed
+│       ├── auth.module.ts
+│       ├── strategies/
+│       ├── guards/
+│       └── decorators/
+├── common/
+│   ├── constants/
+│   │   ├── app.constants.ts
+│   │   └── error-codes.constants.ts
+│   ├── decorators/
+│   ├── dto/
+│   │   └── pagination.dto.ts
+│   ├── enums/
+│   ├── exceptions/
+│   │   ├── custom-exception.filter.ts
+│   │   └── business-logic.exception.ts
+│   ├── guards/
+│   │   └── rate-limit.guard.ts
+│   ├── interceptors/
+│   │   ├── logging.interceptor.ts
+│   │   ├── transform.interceptor.ts
+│   │   └── timeout.interceptor.ts
+│   ├── interfaces/
+│   ├── pipes/
+│   │   └── validation.pipe.ts
+│   ├── types/
+│   └── utils/
+│       ├── logger.util.ts
+│       └── crypto.util.ts
+├── database/
+│   ├── migrations/
+│   ├── seeds/
+│   ├── factories/                 # Test data factories
+│   └── database.providers.ts
+└── tests/
+    ├── unit/
+    ├── integration/
+    ├── e2e/
+    └── fixtures/
+```
+
+## Bun-Specific Files
+```
+bun.lockb                         # Bun lock file
+bunfig.toml                       # Bun configuration
+Dockerfile.bun                    # Bun-specific Dockerfile
+```
+
+## Environment Variables
+```env
+# Database
+DATABASE_HOST=localhost
+DATABASE_PORT=5432
+DATABASE_NAME=mqtt_adapter
+DATABASE_USERNAME=postgres
+DATABASE_PASSWORD=password
+
+# MQTT
+MQTT_TCP_PORT=1883
+MQTT_WS_PORT=8080
+MQTT_TLS_PORT=8883
+MQTT_WSS_PORT=8443
+
+# Pub/Sub
+GOOGLE_CLOUD_PROJECT_ID=mqtt-adapter-dev
+PUBSUB_EMULATOR_HOST=localhost:8085
+
+# Application
+NODE_ENV=development
+LOG_LEVEL=info
+API_PORT=3000
+```
+
+## Docker Compose Services
+1. **PostgreSQL**: Official postgres:15 image with persistent volume, health checks, and proper initialization
+2. **Pub/Sub Emulator**: google/cloud-sdk:emulators image with health checks and topic initialization
+3. **Redis**: For caching and rate limiting (redis:7-alpine)
+4. **NestJS App**: Bun runtime image (oven/bun:latest) with multi-stage build
+5. **Database Migration**: Init container for schema setup and seeding
+6. **Nginx**: Reverse proxy for production setup (optional for development)
+
+## Bun-Specific Docker Configuration
+```dockerfile
+# Multi-stage Dockerfile for Bun
+FROM oven/bun:latest as dependencies
+WORKDIR /app
+COPY package.json bun.lockb ./
+RUN bun install --frozen-lockfile
+
+FROM oven/bun:latest as build
+WORKDIR /app
+COPY . .
+COPY --from=dependencies /app/node_modules ./node_modules
+RUN bun run build
+
+FROM oven/bun:latest as runtime
+WORKDIR /app
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/node_modules ./node_modules
+COPY package.json ./
+EXPOSE 3000
+CMD ["bun", "run", "start:prod"]
+```
+
+## Testing Strategy
+1. **Unit Tests**: Individual service and hook testing
+2. **Integration Tests**: MQTT client connections and message flows
+3. **E2E Tests**: Complete device registration -> authentication -> message flow
+4. **Load Tests**: Multiple concurrent device connections
+5. **Security Tests**: Authentication bypass attempts and authorization validation
+
+## Deployment Considerations
+- **Production**: Replace emulator with real Google Pub/Sub
+- **Security**: TLS certificates for MQTT broker
+- **Scaling**: Consider MQTT broker clustering if needed
+- **Monitoring**: Add Prometheus metrics and health checks
+- **Backup**: PostgreSQL backup strategy
+
+## Development Workflow with Bun
+1. **Setup**: `bun install` (fast dependency installation)
+2. **Docker Services**: `docker-compose up -d postgres pubsub-emulator redis`
+3. **Database**: `bun run migration:run && bun run seed:run`
+4. **Development**: `bun --hot src/main.ts` (hot reload with Bun)
+5. **Testing**: `bun test` (built-in test runner) or `bun run test:jest`
+6. **Linting**: `bun run lint:fix`
+7. **Type Check**: `bun run type-check`
+8. **MQTT Testing**: Use mosquitto_pub/sub or custom test scripts
+9. **API Testing**: Use Postman/Insomnia with OpenAPI spec
+
+## Key Bun Advantages
+- **Faster Installation**: bun install is significantly faster than npm
+- **Native TypeScript**: No need for ts-node in development
+- **Hot Reload**: Built-in --hot flag for development
+- **Built-in Test Runner**: Optional alternative to Jest
+- **Better Performance**: Faster startup and runtime performance
+- **Native Bundler**: Can replace webpack/rollup if needed
+
+## Potential Bun Pitfalls to Watch
+1. **Native Modules**: Verify rmqtt-js works with Bun (may need Node compatibility mode)
+2. **Package Compatibility**: Some packages may have issues with Bun
+3. **Debugging**: Ensure debugger works properly with Bun
+4. **Production Readiness**: Monitor Bun's stability for production workloads
+5. **CI/CD**: Update pipelines to use Bun instead of Node.js

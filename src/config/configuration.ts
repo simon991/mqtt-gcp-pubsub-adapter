@@ -1,0 +1,73 @@
+import * as Joi from 'joi';
+
+export interface AppConfig {
+  // Application
+  nodeEnv: string;
+  apiPort: number;
+  logLevel: string;
+  
+  // Database
+  databaseHost: string;
+  databasePort: number;
+  databaseName: string;
+  databaseUsername: string;
+  databasePassword: string;
+  
+  // MQTT
+  mqttTcpPort: number;
+  mqttWsPort: number;
+  mqttTlsPort: number;
+  mqttWssPort: number;
+  
+  // Pub/Sub
+  googleCloudProjectId: string;
+  pubsubEmulatorHost?: string;
+}
+
+export const configuration = (): AppConfig => ({
+  // Application
+  nodeEnv: process.env.NODE_ENV || 'development',
+  apiPort: parseInt(process.env.API_PORT || '3000', 10),
+  logLevel: process.env.LOG_LEVEL || 'info',
+  
+  // Database
+  databaseHost: process.env.DATABASE_HOST || 'localhost',
+  databasePort: parseInt(process.env.DATABASE_PORT || '5432', 10),
+  databaseName: process.env.DATABASE_NAME || 'mqtt_adapter',
+  databaseUsername: process.env.DATABASE_USERNAME || 'postgres',
+  databasePassword: process.env.DATABASE_PASSWORD || 'password',
+  
+  // MQTT
+  mqttTcpPort: parseInt(process.env.MQTT_TCP_PORT || '1883', 10),
+  mqttWsPort: parseInt(process.env.MQTT_WS_PORT || '8080', 10),
+  mqttTlsPort: parseInt(process.env.MQTT_TLS_PORT || '8883', 10),
+  mqttWssPort: parseInt(process.env.MQTT_WSS_PORT || '8443', 10),
+  
+  // Pub/Sub
+  googleCloudProjectId: process.env.GOOGLE_CLOUD_PROJECT_ID || 'mqtt-adapter-dev',
+  pubsubEmulatorHost: process.env.PUBSUB_EMULATOR_HOST,
+});
+
+export const validationSchema = Joi.object({
+  // Application
+  NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
+  API_PORT: Joi.number().port().default(3000),
+  LOG_LEVEL: Joi.string().valid('error', 'warn', 'info', 'debug').default('info'),
+  
+  // Database
+  DATABASE_HOST: Joi.string().required(),
+  DATABASE_PORT: Joi.number().port().default(5432),
+  DATABASE_NAME: Joi.string().required(),
+  DATABASE_USERNAME: Joi.string().required(),
+  DATABASE_PASSWORD: Joi.string().required(),
+  
+  // MQTT
+  MQTT_TCP_PORT: Joi.number().port().default(1883),
+  MQTT_WS_PORT: Joi.number().port().default(8080),
+  MQTT_TLS_PORT: Joi.number().port().default(8883),
+  MQTT_WSS_PORT: Joi.number().port().default(8443),
+  
+  // Pub/Sub
+  GOOGLE_CLOUD_PROJECT_ID: Joi.string().required(),
+  PUBSUB_EMULATOR_HOST: Joi.string().optional(),
+});
