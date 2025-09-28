@@ -51,7 +51,7 @@ export const configuration = (): AppConfig => ({
   // Database
   databaseHost: process.env.DATABASE_HOST || 'localhost',
   databasePort: parseInt(process.env.DATABASE_PORT || '5432', 10),
-  databaseName: process.env.DATABASE_NAME || 'mqtt_adapter',
+  databaseName: process.env.DATABASE_NAME || 'cloudlink_mqtt_gateway',
   databaseUsername: process.env.DATABASE_USERNAME || 'postgres',
   databasePassword: process.env.DATABASE_PASSWORD || 'password',
   
@@ -70,7 +70,7 @@ export const configuration = (): AppConfig => ({
   mqttForwarderRetryBackoffMs: parseInt(process.env.MQTT_FORWARDER_RETRY_BACKOFF_MS || '100', 10),
   
   // Pub/Sub
-  googleCloudProjectId: process.env.GOOGLE_CLOUD_PROJECT_ID || 'mqtt-adapter-dev',
+  googleCloudProjectId: process.env.GOOGLE_CLOUD_PROJECT_ID || 'cloudlink-mqtt-gateway-dev',
   pubsubEmulatorHost: process.env.PUBSUB_EMULATOR_HOST,
   pubsubRequestTimeoutMs: parseInt(process.env.PUBSUB_REQUEST_TIMEOUT_MS || '10000', 10),
   pubsubMaxRetries: parseInt(process.env.PUBSUB_MAX_RETRIES || '3', 10),

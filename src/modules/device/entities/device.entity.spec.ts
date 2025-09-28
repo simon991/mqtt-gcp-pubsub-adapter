@@ -14,29 +14,6 @@ describe('Device Entity', () => {
     device.createdAt = new Date();
     device.updatedAt = new Date();
   });
-
-  describe('hashPassword', () => {
-    it('should hash password when password is provided', async () => {
-      const plainPassword = 'test-password-123';
-      device.password = plainPassword;
-
-      await device.hashPassword();
-
-      expect(device.passwordHash).toBeDefined();
-      expect(device.passwordHash).not.toBe(plainPassword);
-      expect(device.password).toBeUndefined();
-    });
-
-    it('should not change passwordHash when password is not provided', async () => {
-      const originalHash = device.passwordHash;
-      device.password = undefined;
-
-      await device.hashPassword();
-
-      expect(device.passwordHash).toBe(originalHash);
-    });
-  });
-
   describe('validatePassword', () => {
     beforeEach(async () => {
       // Set up a known password hash for testing

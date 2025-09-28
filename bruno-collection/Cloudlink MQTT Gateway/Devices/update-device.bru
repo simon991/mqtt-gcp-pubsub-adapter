@@ -1,0 +1,21 @@
+meta {
+  name: Update device
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/devices/{{deviceId}}
+}
+
+headers {
+  content-type: application/json
+  accept: application/json
+}
+
+body {
+  {
+    "deviceName": "edge-sensor-01",
+    "isActive": true
+  }
+}

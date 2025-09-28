@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { Message } from '@google-cloud/pubsub';
 import { QoS } from 'rmqtt-js';
+import { ModuleRef } from '@nestjs/core';
 import { AppConfig } from '@/config/configuration';
 import { PubsubClientService } from './pubsub-client.service';
 import { MqttBrokerService } from '@/modules/mqtt/services/mqtt-broker.service';
@@ -39,11 +40,12 @@ export class CommandDistributorService implements OnModuleInit, OnModuleDestroy 
   private readonly logger = new Logger(CommandDistributorService.name);
   private readonly options: CommandDistributionOptions;
   private subscriptionName?: string;
+  private mqttBroker?: MqttBrokerService;
+  private deviceServiceRef?: DeviceService;
 
   constructor(
     private readonly pubsubClient: PubsubClientService,
-    private readonly mqttBroker: MqttBrokerService,
-    private readonly deviceService: DeviceService,
+    private readonly moduleRef: ModuleRef,
     configService: ConfigService<AppConfig>,
   ) {
     this.options = this.resolveOptions(configService);
@@ -150,7 +152,7 @@ export class CommandDistributorService implements OnModuleInit, OnModuleDestroy 
       return null;
     }
 
-    const device = await this.deviceService.findByUsername(deviceUsername);
+    const device = await this.getDeviceService().findByUsername(deviceUsername);
     if (!device) {
       this.logger.warn(`Command target device not found for username ${deviceUsername}; acknowledging message ${this.describeMessage(message)}`);
       return null;
@@ -180,13 +182,14 @@ export class CommandDistributorService implements OnModuleInit, OnModuleDestroy 
   }
 
   private async deliverCommand(envelope: CommandEnvelope): Promise<void> {
+    const broker = this.getMqttBroker();
     const topic = createCommandTopic(envelope.deviceName);
 
-    if (!this.mqttBroker.isRunning) {
+    if (!broker.isRunning) {
       throw new Error('MQTT broker is not running');
     }
 
-    await this.mqttBroker.publishMessage(topic, envelope.payload, {
+    await broker.publishMessage(topic, envelope.payload, {
       qos: envelope.qos,
       retain: envelope.retain,
     });
@@ -194,6 +197,28 @@ export class CommandDistributorService implements OnModuleInit, OnModuleDestroy 
     this.logger.debug(
       `Forwarded command ${envelope.commandId ?? 'unknown'} (attempt ${envelope.attempt}) to MQTT topic ${topic} for device ${envelope.deviceUsername}`,
     );
+  }
+
+  private getMqttBroker(): MqttBrokerService {
+    if (!this.mqttBroker) {
+      this.mqttBroker = this.moduleRef.get(MqttBrokerService, { strict: false });
+      if (!this.mqttBroker) {
+        throw new Error('MQTT broker service is not available');
+      }
+    }
+
+    return this.mqttBroker;
+  }
+
+  private getDeviceService(): DeviceService {
+    if (!this.deviceServiceRef) {
+      this.deviceServiceRef = this.moduleRef.get(DeviceService, { strict: false });
+      if (!this.deviceServiceRef) {
+        throw new Error('Device service is not available');
+      }
+    }
+
+    return this.deviceServiceRef;
   }
 
   private parseQos(input?: string): QoS {

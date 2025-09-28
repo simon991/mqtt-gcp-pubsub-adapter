@@ -1,0 +1,13 @@
+meta {
+  name: Delete device
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}/devices/{{deviceId}}
+}
+
+headers {
+  accept: application/json
+}

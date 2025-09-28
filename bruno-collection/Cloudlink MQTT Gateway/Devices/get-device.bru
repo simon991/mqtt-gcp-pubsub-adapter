@@ -1,0 +1,13 @@
+meta {
+  name: Get device
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/devices/{{deviceId}}
+}
+
+headers {
+  accept: application/json
+}

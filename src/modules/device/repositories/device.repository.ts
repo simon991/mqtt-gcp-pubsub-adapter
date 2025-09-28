@@ -5,6 +5,9 @@ import { Device } from '../entities/device.entity';
 import { CreateDeviceDto } from '../dto/create-device.dto';
 import { UpdateDeviceDto } from '../dto/update-device.dto';
 import { IDeviceRepository } from '../interfaces/device-repository.interface';
+import * as bcrypt from 'bcryptjs';
+
+const PASSWORD_SALT_ROUNDS = 12;
 
 @Injectable()
 export class DeviceRepository implements IDeviceRepository {
@@ -13,12 +16,21 @@ export class DeviceRepository implements IDeviceRepository {
     private readonly deviceRepository: Repository<Device>,
   ) {}
 
+  private async hashPlaintextPassword(password: string): Promise<string> {
+    return bcrypt.hash(password, PASSWORD_SALT_ROUNDS);
+  }
+
   async create(createDeviceDto: CreateDeviceDto): Promise<Device> {
-    const device = this.deviceRepository.create(createDeviceDto);
+    const newDevice = this.deviceRepository.create({
+      deviceName: createDeviceDto.deviceName,
+      username: createDeviceDto.username,
+    });
+
     if (createDeviceDto.password) {
-      device.password = createDeviceDto.password;
+      newDevice.passwordHash = await this.hashPlaintextPassword(createDeviceDto.password);
     }
-    return this.deviceRepository.save(device);
+
+    return this.deviceRepository.save(newDevice);
   }
 
   async findAll(skip = 0, take = 10): Promise<[Device[], number]> {
@@ -51,7 +63,8 @@ export class DeviceRepository implements IDeviceRepository {
     Object.assign(device, rest);
 
     if (password) {
-      device.password = password;
+      device.passwordHash = await this.hashPlaintextPassword(password);
+      delete device.password;
     }
     return this.deviceRepository.save(device);
   }
@@ -67,7 +80,8 @@ export class DeviceRepository implements IDeviceRepository {
       return false;
     }
 
-    device.password = newPassword;
+    device.passwordHash = await this.hashPlaintextPassword(newPassword);
+    delete device.password;
     await this.deviceRepository.save(device);
     return true;
   }

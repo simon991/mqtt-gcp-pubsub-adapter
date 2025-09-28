@@ -3,7 +3,7 @@ import { Message, PubSub, Subscription, Topic } from '@google-cloud/pubsub';
 import { PUBSUB_CLIENT, PUBSUB_CONFIG } from '../constants/pubsub.constants';
 import { PubsubClient, PubsubMessageHandler, PubsubPublishRequest, PubsubSubscriptionRequest } from '../interfaces/pubsub-client.interface';
 import { PubsubCircuitBreakerService } from './pubsub-circuit-breaker.service';
-import { PubsubConfig } from '@/config/pubsub.config';
+import type { PubsubConfig } from '@/config/pubsub.config';
 
 @Injectable()
 export class PubsubClientService implements PubsubClient, OnModuleDestroy {

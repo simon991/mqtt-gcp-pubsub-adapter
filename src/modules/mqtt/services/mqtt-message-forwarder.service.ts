@@ -6,6 +6,7 @@ import { DeviceService } from '@/modules/device/services/device.service';
 import { PubsubClientService } from '@/modules/pubsub/services/pubsub-client.service';
 import { AppConfig } from '@/config/configuration';
 import { MqttMessageTransformerService, TransformMessageInput } from './mqtt-message-transformer.service';
+import { ModuleRef } from '@nestjs/core';
 
 const DEFAULT_TIMESTAMP = (): Date => new Date();
 
@@ -67,12 +68,13 @@ export class MqttMessageForwarderService implements OnModuleDestroy {
     queueDepth: 0,
     inFlight: 0,
   };
+  private pubsubClientRef?: PubsubClientService;
+  private deviceServiceRef?: DeviceService;
 
   constructor(
     private readonly transformer: MqttMessageTransformerService,
-    private readonly pubsubClient: PubsubClientService,
-    private readonly deviceService: DeviceService,
     private readonly configService: ConfigService<AppConfig>,
+    private readonly moduleRef: ModuleRef,
   ) {
     const maxConcurrency = this.configService.get('mqttForwarderMaxConcurrency', { infer: true }) ?? 4;
     const queueCapacity = this.configService.get('mqttForwarderQueueCapacity', { infer: true }) ?? 500;
@@ -201,7 +203,7 @@ export class MqttMessageForwarderService implements OnModuleDestroy {
       };
 
       const { request } = this.transformer.transform(transformInput);
-      await this.pubsubClient.publish(request);
+  await this.getPubsubClient().publish(request);
 
       this.metrics.forwarded += 1;
     } catch (error) {
@@ -240,6 +242,28 @@ export class MqttMessageForwarderService implements OnModuleDestroy {
     }
   }
 
+  private getPubsubClient(): PubsubClientService {
+    if (!this.pubsubClientRef) {
+      this.pubsubClientRef = this.moduleRef.get(PubsubClientService, { strict: false });
+      if (!this.pubsubClientRef) {
+        throw new Error('Pub/Sub client service is not available');
+      }
+    }
+
+    return this.pubsubClientRef;
+  }
+
+  private getDeviceService(): DeviceService {
+    if (!this.deviceServiceRef) {
+      this.deviceServiceRef = this.moduleRef.get(DeviceService, { strict: false });
+      if (!this.deviceServiceRef) {
+        throw new Error('Device service is not available');
+      }
+    }
+
+    return this.deviceServiceRef;
+  }
+
   private async resolveDevice(context: ForwardMessageContext): Promise<Device | null> {
     if (context.device !== undefined) {
       return context.device;
@@ -250,7 +274,7 @@ export class MqttMessageForwarderService implements OnModuleDestroy {
       return null;
     }
 
-    const device = await this.deviceService.findByUsername(context.username);
+  const device = await this.getDeviceService().findByUsername(context.username);
     context.device = device;
     return device;
   }

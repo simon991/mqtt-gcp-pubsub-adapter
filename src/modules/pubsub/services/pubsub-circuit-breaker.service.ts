@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { PubsubConfig } from '@/config/pubsub.config';
+import type { PubsubConfig } from '@/config/pubsub.config';
 import { PUBSUB_CONFIG } from '../constants/pubsub.constants';
 
 @Injectable()

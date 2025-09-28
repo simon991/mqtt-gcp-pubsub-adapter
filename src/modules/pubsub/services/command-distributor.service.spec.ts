@@ -1,6 +1,8 @@
 import { Message } from '@google-cloud/pubsub';
 import { QoS } from 'rmqtt-js';
 import { CommandDistributorService } from './command-distributor.service';
+import { MqttBrokerService } from '@/modules/mqtt/services/mqtt-broker.service';
+import { DeviceService } from '@/modules/device/services/device.service';
 
 describe('CommandDistributorService', () => {
   const configValues = {
@@ -24,6 +26,9 @@ describe('CommandDistributorService', () => {
     findByUsername: jest.Mock;
   };
   let configService: {
+    get: jest.Mock;
+  };
+  let moduleRef: {
     get: jest.Mock;
   };
   let service: CommandDistributorService;
@@ -54,10 +59,23 @@ describe('CommandDistributorService', () => {
       get: jest.fn((key: keyof typeof configValues) => configValues[key]),
     } as any;
 
+    moduleRef = {
+      get: jest.fn((token: unknown) => {
+        if (token === MqttBrokerService) {
+          return mqttBroker as any;
+        }
+
+        if (token === DeviceService) {
+          return deviceService as any;
+        }
+
+        return undefined;
+      }),
+    };
+
     service = new CommandDistributorService(
       pubsubClient as any,
-      mqttBroker as any,
-      deviceService as any,
+      moduleRef as any,
       configService as any,
     );
   });

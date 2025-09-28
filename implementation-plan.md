@@ -1,4 +1,4 @@
-# MQTT-PubSub Adapter Implementation Plan
+# C loudlink MQTT Gateway Implementation Plan
 
 ## Overview
 This project implements a NestJS-based MQTT adapter running on Bun runtime that serves as a bridge between IoT devices (via MQTT) and Google Cloud Pub/Sub. It provides device authentication, topic authorization, and message forwarding in both directions.
@@ -412,7 +412,7 @@ Dockerfile                        # Multi-stage Bun image used by Compose
 # Database
 DATABASE_HOST=localhost
 DATABASE_PORT=5432
-DATABASE_NAME=mqtt_adapter
+DATABASE_NAME=cloudlink_mqtt_gateway
 DATABASE_USERNAME=postgres
 DATABASE_PASSWORD=password
 
@@ -423,8 +423,8 @@ MQTT_TLS_PORT=8883
 MQTT_WSS_PORT=8443
 
 # Pub/Sub
-GOOGLE_CLOUD_PROJECT_ID=mqtt-adapter-dev
-PUBSUB_EMULATOR_HOST=localhost:8085
+GOOGLE_CLOUD_PROJECT_ID=cloudlink-mqtt-gateway-dev
+PUBSUB_EMULATOR_HOST=localhost:8681
 
 # Application
 NODE_ENV=development
@@ -434,8 +434,9 @@ API_PORT=3000
 
 ## Docker Compose Services
 1. **PostgreSQL (`postgres`)**: `postgres:15-alpine` with persistent volume, health checks, and credentials sourced from the shared `.env` variables.
-2. **Pub/Sub Emulator (`pubsub`)**: `google/cloud-sdk:emulators` image, started via `gcloud beta emulators pubsub start --host-port=0.0.0.0:8085`, exposing the emulator on `8085` and inheriting the project ID from `GOOGLE_CLOUD_PROJECT_ID`.
+2. **Pub/Sub Emulator (`pubsub`)**: `google/cloud-sdk:emulators` image, started via `gcloud beta emulators pubsub start --host-port=0.0.0.0:8681`, exposing the emulator on `8681` and inheriting the project ID from `GOOGLE_CLOUD_PROJECT_ID`.
 3. **Application (`app`)**: Builds from the local multi-stage `Dockerfile`, binds ports `3000`, `1883`, and `8080`, mounts the repository for live reload in development, and runs `bun run start:prod` against the production build artifact.
+4. **Pub/Sub Emulator UI (`pubsub-ui`)**: `ghcr.io/neoscript/pubsub-emulator-ui:latest` serves a browser UI on port `4200` for inspecting emulator topics, subscriptions, and messages.
 
 ## Bun-Specific Docker Configuration
 ```dockerfile

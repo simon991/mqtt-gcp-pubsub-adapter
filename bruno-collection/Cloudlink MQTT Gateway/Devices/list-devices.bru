@@ -1,0 +1,18 @@
+meta {
+  name: List devices
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/devices
+}
+
+headers {
+  accept: application/json
+}
+
+params:query {
+  page: 1
+  limit: 10
+}

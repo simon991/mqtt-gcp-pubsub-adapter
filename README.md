@@ -19,10 +19,10 @@ bun run start
 
 ### Database & migrations
 
-Postgres runs locally via the provided `docker-compose.yml` file. Start the database (and optional Pub/Sub emulator) before generating or running migrations:
+Postgres runs locally via the provided `docker-compose.yml` file. Start the database, Pub/Sub emulator, and optional emulator UI before generating or running migrations:
 
 ```bash
-docker-compose up -d postgres
+docker-compose up -d postgres pubsub pubsub-ui
 ```
 
 TypeORM is configured for code-first migrations. Diff your entities against the live schema with:
@@ -53,6 +53,19 @@ Tests run through Jest via the project’s Bun scripts. The `test` family of com
 - Focus a single file: `bun run test -- src/modules/device/device.module.integration.spec.ts`
 
 > **Note:** The Pub/Sub command distributor integration spec spins up the Google Pub/Sub emulator through Testcontainers. Ensure Docker is running locally before executing the full suite or invoke just that file with `bun run test -- src/modules/pubsub/services/command-distributor.integration.spec.ts`.
+
+### Pub/Sub emulator UI
+
+- The Docker Compose stack exposes the [Pub/Sub Emulator UI](https://github.com/NeoScript/pubsub-emulator-ui) on <http://localhost:4200> for quick inspection of topics, subscriptions, and messages.
+- After launching the stack, add a project inside the UI that points to the emulator endpoint (use `http://localhost:8681` when browsing from your host).
+- The UI depends on the `pubsub` service; Compose handles the startup order automatically when you include `pubsub-ui` in the up command shown above.
+
+### Bruno API collection
+
+- A ready-to-use [Bruno](https://www.usebruno.com/) collection lives in `bruno-collection/Cloudlink MQTT Gateway/`. It covers the device CRUD workflow (`create`, `list`, `get`, `update`, `delete`, `reset password`) plus the health check endpoint.
+- Launch the NestJS API (`bun run start:dev`) and supporting services (`docker-compose up -d postgres pubsub`) before firing requests.
+- Open the collection folder in the Bruno desktop app or CLI. Select the bundled `Local` environment (`environments/local.bru`) to point `{{baseUrl}}` at `http://localhost:3000/api/v1`.
+- Override the `baseUrl` or define additional variables if you run the API in Docker or on a remote host. Requests that require a `{{deviceId}}` parameter expect you to plug in the identifier returned by the create or list operations.
 
 The device integration suite executes the real TypeORM migrations against an in-memory PGlite database, then exercises the device lifecycle and activity logging services end-to-end. MQTT-related specs still spin up a live `rmqtt-js` broker and interact with it using the official `mqtt` client library, so authentication and authorization hooks are verified without mocks.
 

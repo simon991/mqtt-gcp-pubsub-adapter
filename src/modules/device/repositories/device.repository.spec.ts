@@ -5,12 +5,17 @@ import { DeviceRepository } from './device.repository';
 import { Device } from '../entities/device.entity';
 import { CreateDeviceDto } from '../dto/create-device.dto';
 import { UpdateDeviceDto } from '../dto/update-device.dto';
+import * as bcrypt from 'bcryptjs';
+
+jest.mock('bcryptjs');
 
 describe('DeviceRepository', () => {
   let deviceRepository: DeviceRepository;
   let mockTypeOrmRepository: jest.Mocked<Repository<Device>>;
 
   beforeEach(async () => {
+    (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-password');
+
     mockTypeOrmRepository = {
       create: jest.fn(),
       save: jest.fn(),
@@ -44,13 +49,23 @@ describe('DeviceRepository', () => {
         password: 'test-password',
       };
 
-      const mockDevice = { id: 1, ...createDeviceDto } as Device;
+      const mockDevice = {
+        id: 1,
+        deviceName: createDeviceDto.deviceName,
+        username: createDeviceDto.username,
+      } as Device;
       mockTypeOrmRepository.create.mockReturnValue(mockDevice);
       mockTypeOrmRepository.save.mockResolvedValue(mockDevice);
 
       const result = await deviceRepository.create(createDeviceDto);
 
-      expect(mockTypeOrmRepository.create).toHaveBeenCalledWith(createDeviceDto);
+      expect(mockTypeOrmRepository.create).toHaveBeenCalledWith({
+        deviceName: createDeviceDto.deviceName,
+        username: createDeviceDto.username,
+      });
+      expect(bcrypt.hash).toHaveBeenCalledWith('test-password', 12);
+      expect(mockDevice.passwordHash).toBe('hashed-password');
+      expect(mockDevice.password).toBeUndefined();
       expect(mockTypeOrmRepository.save).toHaveBeenCalledWith(mockDevice);
       expect(result).toEqual(mockDevice);
     });
@@ -144,7 +159,11 @@ describe('DeviceRepository', () => {
   describe('update', () => {
     it('should update device when found', async () => {
       const updateDto: UpdateDeviceDto = { isActive: false };
-      const existingDevice = { id: 1, deviceName: 'test-device', isActive: true } as Device;
+      const existingDevice = {
+        id: 1,
+        deviceName: 'test-device',
+        isActive: true,
+      } as Device;
       const updatedDevice = { ...existingDevice, ...updateDto } as Device;
 
       mockTypeOrmRepository.findOne.mockResolvedValue(existingDevice);
@@ -156,7 +175,29 @@ describe('DeviceRepository', () => {
       expect(mockTypeOrmRepository.save).toHaveBeenCalledWith(
         expect.objectContaining({ ...existingDevice, ...updateDto })
       );
+      expect(bcrypt.hash).not.toHaveBeenCalled();
       expect(result).toEqual(updatedDevice);
+    });
+
+    it('should hash password when password is provided', async () => {
+      const updateDto: UpdateDeviceDto = { password: 'new-password' } as UpdateDeviceDto;
+      const existingDevice = {
+        id: 1,
+        deviceName: 'test-device',
+        passwordHash: 'old-hash',
+      } as Device;
+      const updatedDevice = { ...existingDevice, passwordHash: 'hashed-password' } as Device;
+
+      mockTypeOrmRepository.findOne.mockResolvedValue(existingDevice);
+      mockTypeOrmRepository.save.mockResolvedValue(updatedDevice);
+
+      await deviceRepository.update(1, updateDto);
+
+      expect(bcrypt.hash).toHaveBeenCalledWith('new-password', 12);
+      expect(mockTypeOrmRepository.save.mock.calls[0][0].password).toBeUndefined();
+      expect(mockTypeOrmRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ passwordHash: 'hashed-password' })
+      );
     });
 
     it('should return null when device not found', async () => {
@@ -201,8 +242,11 @@ describe('DeviceRepository', () => {
 
   describe('resetPassword', () => {
     it('should reset password when device exists', async () => {
-      const existingDevice = { id: 1, deviceName: 'test-device' } as Device;
-      const updatedDevice = { ...existingDevice, password: 'new-password' } as Device;
+      const existingDevice = {
+        id: 1,
+        deviceName: 'test-device',
+      } as Device;
+      const updatedDevice = { ...existingDevice, passwordHash: 'hashed-password' } as Device;
 
       mockTypeOrmRepository.findOne.mockResolvedValue(existingDevice);
       mockTypeOrmRepository.save.mockResolvedValue(updatedDevice);
@@ -210,8 +254,9 @@ describe('DeviceRepository', () => {
       const result = await deviceRepository.resetPassword(1, 'new-password');
 
       expect(mockTypeOrmRepository.findOne).toHaveBeenCalledWith({ where: { id: 1 } });
+      expect(bcrypt.hash).toHaveBeenCalledWith('new-password', 12);
       expect(mockTypeOrmRepository.save).toHaveBeenCalledWith(
-        expect.objectContaining({ password: 'new-password' })
+        expect.objectContaining({ passwordHash: 'hashed-password' })
       );
       expect(result).toBe(true);
     });

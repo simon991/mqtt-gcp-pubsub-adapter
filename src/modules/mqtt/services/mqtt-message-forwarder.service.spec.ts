@@ -4,6 +4,7 @@ import { MqttMessageTransformerService } from './mqtt-message-transformer.servic
 import { PubsubClientService } from '@/modules/pubsub/services/pubsub-client.service';
 import { DeviceService } from '@/modules/device/services/device.service';
 import { AppConfig } from '@/config/configuration';
+import { ModuleRef } from '@nestjs/core';
 
 const flushQueue = async () => {
   await new Promise((resolve) => setImmediate(resolve));
@@ -18,6 +19,7 @@ describe('MqttMessageForwarderService', () => {
   let pubsubClient: { publish: jest.Mock };
   let deviceService: { findByUsername: jest.Mock };
   let configService: ConfigService<AppConfig>;
+  let moduleRef: { get: jest.Mock };
   let service: MqttMessageForwarderService;
 
   const createService = (overrides: Partial<Record<string, number>> = {}) => {
@@ -38,11 +40,24 @@ describe('MqttMessageForwarderService', () => {
       }),
     } as unknown as ConfigService<AppConfig>;
 
+    moduleRef = {
+      get: jest.fn((token: unknown) => {
+        if (token === PubsubClientService) {
+          return pubsubClient as unknown as PubsubClientService;
+        }
+
+        if (token === DeviceService) {
+          return deviceService as unknown as DeviceService;
+        }
+
+        return undefined;
+      }),
+    } as unknown as { get: jest.Mock };
+
     service = new MqttMessageForwarderService(
       transformer as unknown as MqttMessageTransformerService,
-      pubsubClient as unknown as PubsubClientService,
-      deviceService as unknown as DeviceService,
       configService,
+      moduleRef as unknown as ModuleRef,
     );
   };
 

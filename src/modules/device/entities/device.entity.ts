@@ -6,8 +6,6 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   Index,
-  BeforeInsert,
-  BeforeUpdate,
 } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
 
@@ -38,16 +36,6 @@ export class Device {
 
   // Virtual field for password (not stored in database)
   password?: string;
-
-  @BeforeInsert()
-  @BeforeUpdate()
-  async hashPassword() {
-    if (this.password) {
-      const saltRounds = 12;
-      this.passwordHash = await bcrypt.hash(this.password, saltRounds);
-      delete this.password; // Remove plain text password
-    }
-  }
 
   async validatePassword(password: string): Promise<boolean> {
     return bcrypt.compare(password, this.passwordHash);
