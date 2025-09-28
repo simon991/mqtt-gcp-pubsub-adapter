@@ -21,6 +21,11 @@ export interface AppConfig {
 
   // Caching
   deviceCacheTtlMs: number;
+  mqttForwarderMaxConcurrency: number;
+  mqttForwarderQueueCapacity: number;
+  mqttForwarderDedupTtlMs: number;
+  mqttForwarderMaxAttempts: number;
+  mqttForwarderRetryBackoffMs: number;
   
   // Pub/Sub
   googleCloudProjectId: string;
@@ -53,6 +58,11 @@ export const configuration = (): AppConfig => ({
 
   // Caching
   deviceCacheTtlMs: parseInt(process.env.DEVICE_CACHE_TTL_MS || '5000', 10),
+  mqttForwarderMaxConcurrency: parseInt(process.env.MQTT_FORWARDER_MAX_CONCURRENCY || '4', 10),
+  mqttForwarderQueueCapacity: parseInt(process.env.MQTT_FORWARDER_QUEUE_CAPACITY || '500', 10),
+  mqttForwarderDedupTtlMs: parseInt(process.env.MQTT_FORWARDER_DEDUP_TTL_MS || '60000', 10),
+  mqttForwarderMaxAttempts: parseInt(process.env.MQTT_FORWARDER_MAX_ATTEMPTS || '4', 10),
+  mqttForwarderRetryBackoffMs: parseInt(process.env.MQTT_FORWARDER_RETRY_BACKOFF_MS || '100', 10),
   
   // Pub/Sub
   googleCloudProjectId: process.env.GOOGLE_CLOUD_PROJECT_ID || 'mqtt-adapter-dev',
@@ -85,6 +95,11 @@ export const validationSchema = Joi.object({
 
   // Caching
   DEVICE_CACHE_TTL_MS: Joi.number().integer().min(0).default(5000),
+  MQTT_FORWARDER_MAX_CONCURRENCY: Joi.number().integer().min(1).default(4),
+  MQTT_FORWARDER_QUEUE_CAPACITY: Joi.number().integer().min(1).default(500),
+  MQTT_FORWARDER_DEDUP_TTL_MS: Joi.number().integer().min(0).default(60000),
+  MQTT_FORWARDER_MAX_ATTEMPTS: Joi.number().integer().min(1).default(4),
+  MQTT_FORWARDER_RETRY_BACKOFF_MS: Joi.number().integer().min(0).default(100),
   
   // Pub/Sub
   GOOGLE_CLOUD_PROJECT_ID: Joi.string().required(),

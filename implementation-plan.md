@@ -220,14 +220,10 @@ CREATE INDEX idx_device_activity_device_id ON device_activity(device_id);
    - ✅ Dependency management (`@google-cloud/pubsub`), README + `.env` documentation, and jest specs for service behaviour.
 
 2. **Message Forwarding (MQTT -> Pub/Sub) with Reliability**
-   - Implement message transformer service with proper validation
-   - Use proper async message processing with queue management
-   - Add message deduplication and idempotency handling
-   - Implement proper error handling with dead letter queues
-   - Add comprehensive message tracking and correlation IDs
-   - Use proper serialization with schema validation
-   - Implement batch processing for performance optimization
-   - Add proper monitoring and metrics collection
+   - ✅ `MqttMessageTransformerService` validates payload size, infers JSON bodies, maps MQTT topics to Pub/Sub, and enriches data with device metadata + schema versions.
+   - ✅ `MqttMessageForwarderService` provides bounded concurrency, backlog-aware queueing, deduplication, and exponential backoff built on the resilient Pub/Sub client.
+   - ✅ MQTT broker publish hook streams authorized client traffic through the forwarder with coverage for happy paths, retries, deduped duplicates, and queue saturation.
+   - 🔜 Extend monitoring by exporting forwarder metrics and wiring them into health indicators and telemetry sinks.
 
 3. **Command Distribution (Pub/Sub -> MQTT) with Resilience**
    - Implement proper subscription management with auto-recovery

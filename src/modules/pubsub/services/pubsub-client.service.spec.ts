@@ -69,7 +69,7 @@ describe('PubsubClientService', () => {
   it('publishes JSON payloads as buffers', async () => {
     await service.publish({ topic: 'topic-name', data: { foo: 'bar' } });
 
-  expect(mockClient.topic).toHaveBeenCalledWith('topic-name');
+    expect(mockClient.topic).toHaveBeenCalledWith('topic-name', undefined);
     expect(mockTopic.publishMessage).toHaveBeenCalledTimes(1);
     const payload = mockTopic.publishMessage.mock.calls[0][0];
     expect(Buffer.isBuffer(payload.data)).toBe(true);
@@ -88,6 +88,24 @@ describe('PubsubClientService', () => {
 
     expect(mockTopic.createSubscription).toHaveBeenCalledWith(request.name, undefined);
     expect(mockSubscription.exists).toHaveBeenCalled();
+  });
+
+  it('enables message ordering when ensuring ordered topics and subscriptions', async () => {
+    mockTopic.exists.mockResolvedValueOnce([false]);
+    await service.ensureTopic('ordered-topic', true);
+
+    expect(mockClient.topic).toHaveBeenCalledWith('ordered-topic', { messageOrdering: true });
+
+    const request: PubsubSubscriptionRequest = {
+      name: 'projects/test/subscriptions/ordered',
+      topic: 'ordered-topic',
+      enableMessageOrdering: true,
+    };
+
+    mockSubscription.exists.mockResolvedValueOnce([false]);
+    await service.ensureSubscription(request);
+
+    expect(mockTopic.createSubscription).toHaveBeenCalledWith(request.name, { enableMessageOrdering: true });
   });
 
   it('acks messages when the handler succeeds', async () => {

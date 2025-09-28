@@ -68,6 +68,17 @@ Device sessions are restricted to a minimal topic surface:
 
 All other topics are rejected by the authorization hooks and covered by unit/integration tests.
 
+### MQTT → Pub/Sub forwarding reliability
+
+Client messages that pass authentication and authorization are transformed and forwarded to Google Pub/Sub with added hardening:
+
+- Deterministic topic mapping (`event` → `mqtt-events`, `telemetry` → `mqtt-telemetry`, `command-response` → `mqtt-command-responses`).
+- Strongly typed payload transformer that validates payload size, infers JSON bodies, and enriches each publish with device metadata, deduplication IDs, and a schema version tag.
+- Bounded asynchronous queue with configurable concurrency and backlog limits to protect the broker under load.
+- Deduplication window (SHA-256 digest of topic, payload, and device identifiers) to keep QoS retries or client glitches from flooding Pub/Sub.
+- Automatic retry with exponential backoff layered on top of the Pub/Sub client's own resilience primitives (circuit breaker + retries). After the final attempt the message is marked as failed and logged with context for observability.
+- Lightweight in-memory metrics (forwarded, dropped, duplicates, retried, failed, queue depth) available via the forwarder service for future health checks.
+
 ## Project Structure
 
 - `src/modules/device` – Device entities, DTOs, repository, service, and integration tests.
@@ -90,3 +101,8 @@ Google Pub/Sub connectivity is controlled through the following environment vari
 - `PUBSUB_CIRCUIT_BREAKER_FAILURE_THRESHOLD` – Consecutive failures required to open the circuit breaker (default `5`).
 - `PUBSUB_CIRCUIT_BREAKER_RESET_TIMEOUT_MS` – Cooldown window before the circuit breaker half-opens (default `30000`).
 - `PUBSUB_HEALTHCHECK_TIMEOUT_MS` – Timeout applied to health-check probes (default `5000`).
+- `MQTT_FORWARDER_MAX_CONCURRENCY` – Maximum number of concurrent MQTT→Pub/Sub publish operations (default `4`).
+- `MQTT_FORWARDER_QUEUE_CAPACITY` – Total number of in-flight + queued forwards allowed before backpressure drops new messages (default `500`).
+- `MQTT_FORWARDER_DEDUP_TTL_MS` – Deduplication window in milliseconds; identical messages inside the window are skipped (default `60000`).
+- `MQTT_FORWARDER_MAX_ATTEMPTS` – Total publish attempts (initial try + retries) before a message is marked as failed (default `4`).
+- `MQTT_FORWARDER_RETRY_BACKOFF_MS` – Base delay in milliseconds used for exponential backoff between retries (default `100`).

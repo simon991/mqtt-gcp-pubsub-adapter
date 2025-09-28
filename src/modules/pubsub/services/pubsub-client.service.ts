@@ -37,8 +37,11 @@ export class PubsubClientService implements PubsubClient, OnModuleDestroy {
       return this.topics.get(topicName)!;
     }
 
-    const topic = this.client.topic(topicName);
-  const [exists] = await this.executeWithResilience<[boolean]>(() => topic.exists());
+    const topic = this.client.topic(
+      topicName,
+      enableMessageOrdering ? { messageOrdering: true } : undefined,
+    );
+    const [exists] = await this.executeWithResilience<[boolean]>(() => topic.exists());
 
     if (!exists) {
       this.logger.log(`Creating Pub/Sub topic ${topicName}`);
@@ -58,12 +61,15 @@ export class PubsubClientService implements PubsubClient, OnModuleDestroy {
 
     const topic = await this.ensureTopic(request.topic, request.enableMessageOrdering);
     const subscription = topic.subscription(request.name, request.subscriptionOptions);
-  const [exists] = await this.executeWithResilience<[boolean]>(() => subscription.exists());
+    const [exists] = await this.executeWithResilience<[boolean]>(() => subscription.exists());
 
     if (!exists && request.autoCreate !== false) {
       this.logger.log(`Creating Pub/Sub subscription ${request.name} for topic ${request.topic}`);
       await this.executeWithResilience(async () => {
-        await topic.createSubscription(request.name, request.createOptions ?? undefined);
+        const createOptions =
+          request.createOptions ??
+          (request.enableMessageOrdering ? { enableMessageOrdering: true } : undefined);
+        await topic.createSubscription(request.name, createOptions);
       });
     }
 

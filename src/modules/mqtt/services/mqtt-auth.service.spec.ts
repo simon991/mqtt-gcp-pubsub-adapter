@@ -4,6 +4,7 @@ import type { IClientOptions, MqttClient } from 'mqtt';
 import { MqttAuthService } from './mqtt-auth.service';
 import { MqttBrokerService } from './mqtt-broker.service';
 import { MqttAuthorizationService } from './mqtt-authorization.service';
+import { MqttMessageForwarderService } from './mqtt-message-forwarder.service';
 import { DeviceService } from '../../device/services/device.service';
 import { DeviceActivityService } from '../../device/services/device-activity.service';
 import type { AuthenticationRequest } from 'rmqtt-js';
@@ -238,6 +239,12 @@ describe('MqttAuthService', () => {
         providers: [
           MqttBrokerService,
           MqttAuthService,
+          {
+            provide: MqttMessageForwarderService,
+            useValue: {
+              forwardMessage: jest.fn(),
+            },
+          },
           {
             provide: ConfigService,
             useValue: {

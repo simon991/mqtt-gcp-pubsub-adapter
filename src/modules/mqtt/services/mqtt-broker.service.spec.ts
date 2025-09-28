@@ -5,6 +5,7 @@ import { MqttBrokerService } from './mqtt-broker.service';
 import { MqttAuthService } from './mqtt-auth.service';
 import { MqttAuthorizationService } from './mqtt-authorization.service';
 import { DeviceActivityService } from '../../device/services/device-activity.service';
+import { MqttMessageForwarderService } from './mqtt-message-forwarder.service';
 import { connectTestClient, endClient, getFreePort, waitFor } from '../test-utils/mqtt-test.utils';
 
 type DeviceActivityServiceMock = {
@@ -27,6 +28,7 @@ describe('MqttBrokerService', () => {
     authorizePublish: jest.Mock;
   };
   let deviceActivityService: DeviceActivityServiceMock;
+  let messageForwarder: { forwardMessage: jest.Mock };
 
   let tcpPort: number;
   let wsPort: number;
@@ -98,6 +100,12 @@ describe('MqttBrokerService', () => {
             }),
           },
         },
+        {
+          provide: MqttMessageForwarderService,
+          useValue: {
+            forwardMessage: jest.fn(),
+          },
+        },
       ],
     }).compile();
 
@@ -105,6 +113,9 @@ describe('MqttBrokerService', () => {
     authService = module.get(MqttAuthService) as unknown as typeof authService;
     authorizationService = module.get(MqttAuthorizationService) as unknown as typeof authorizationService;
     deviceActivityService = module.get(DeviceActivityService) as DeviceActivityServiceMock;
+    messageForwarder = module.get(MqttMessageForwarderService) as unknown as {
+      forwardMessage: jest.Mock;
+    };
   });
 
   afterEach(async () => {
@@ -155,7 +166,7 @@ describe('MqttBrokerService', () => {
 
     const client = await connectClient();
 
-  const commandTopic = `command/${client.options?.username ?? 'test-device'}`;
+    const commandTopic = `command/${client.options?.username ?? 'test-device'}`;
 
     await new Promise<void>((resolve, reject) => {
       client.subscribe(commandTopic, { qos: 0 }, (error) => {
@@ -182,6 +193,33 @@ describe('MqttBrokerService', () => {
     await service.publishMessage(commandTopic, payload);
 
     await expect(received).resolves.toBe(payload);
+  });
+
+  it('forwards client publish events to the forwarder', async () => {
+    await service.onModuleInit();
+
+    const client = await connectClient();
+
+    const payload = JSON.stringify({ temperature: 21.5 });
+
+    await new Promise<void>((resolve, reject) => {
+      client.publish('event', payload, { qos: 0 }, (error) => {
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      });
+    });
+
+    await waitFor(() => {
+      expect(messageForwarder.forwardMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          username: 'test-device',
+          topic: 'event',
+        }),
+      );
+    });
   });
 
   it('should throw when publishing while broker is stopped', async () => {

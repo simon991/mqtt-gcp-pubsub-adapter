@@ -6,6 +6,7 @@ import { MqttAuthService } from './mqtt-auth.service';
 import { MqttAuthorizationService } from './mqtt-authorization.service';
 import { DeviceActivityService } from '../../device/services/device-activity.service';
 import { mqttConfig } from '../../../config/mqtt.config';
+import { MqttMessageForwarderService } from './mqtt-message-forwarder.service';
 
 @Injectable()
 export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
@@ -18,6 +19,7 @@ export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
     private readonly authService: MqttAuthService,
     private readonly authorizationService: MqttAuthorizationService,
     private readonly deviceActivityService: DeviceActivityService,
+    private readonly messageForwarder: MqttMessageForwarderService,
   ) {
     this.config = mqttConfig(this.configService);
     this.mqttServer = new MqttServer();
@@ -88,6 +90,19 @@ export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
         this.logger.debug(
           `Message published: topic=${message.topic}, from=${from.type} (${from.clientId}), size=${message.payload.length}b`,
         );
+        if (from.type === 'client') {
+          const packetId = (message as { packetId?: number }).packetId;
+          this.messageForwarder.forwardMessage({
+            username: session?.username ?? from.username ?? undefined,
+            clientId: session?.clientId ?? from.clientId,
+            topic: message.topic,
+            payload: message.payload,
+            qos: message.qos,
+            retain: message.retain,
+            packetId,
+            timestamp: new Date(),
+          });
+        }
         void this.handlePublish(session?.username ?? from.username, message.topic, message.payload);
       },
 
