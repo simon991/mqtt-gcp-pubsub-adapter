@@ -1,5 +1,5 @@
 {
-  "name": "mqtt-pubsub-adapter",
+  "name": "cloudlink-mqtt-gateway",
   "version": "1.0.0",
   "description": "MQTT to Google Pub/Sub adapter built with NestJS and Bun",
   "main": "dist/main.js",

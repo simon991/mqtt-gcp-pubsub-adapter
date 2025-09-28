@@ -1,5 +1,5 @@
 module.exports = {
-  displayName: 'mqtt-pubsub-adapter',
+  displayName: 'cloudlink-mqtt-gateway',
   preset: 'ts-jest',
   testEnvironment: 'node',
   testMatch: ['<rootDir>/src/**/*.spec.ts'],

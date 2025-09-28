@@ -1,6 +1,5 @@
-# MQTT Pub/Sub Adapter
-
-NestJS service that bridges an embedded MQTT broker to Google Cloud Pub/Sub. The project runs on the Bun runtime and ships with fully typed device management, authentication, and authorization flows.
+# CloudLink MQTT Gateway
+# CloudLink MQTT Gateway is a NestJS service that bridges an embedded MQTT broker to Google Cloud Pub/Sub. The project runs on the Bun runtime and ships with fully typed device management, authentication, and authorization flows.
 
 ## Getting Started
 

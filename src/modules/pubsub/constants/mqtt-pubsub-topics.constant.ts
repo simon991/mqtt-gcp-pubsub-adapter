@@ -7,4 +7,4 @@ export const MQTT_TO_PUBSUB_TOPIC_MAP: Record<string, string> = {
 };
 
 export const MQTT_PUBSUB_SCHEMA_VERSION = '1.0.0';
-export const MQTT_PUBSUB_SOURCE = 'mqtt-pubsub-adapter';
+export const MQTT_PUBSUB_SOURCE = 'cloudlink-mqtt-gateway';
