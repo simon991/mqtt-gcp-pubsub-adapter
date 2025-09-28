@@ -63,7 +63,13 @@
     "joi": "^18.0.1",
     "pg": "^8.16.3",
     "reflect-metadata": "^0.2.2",
-    "rmqtt-js": "^0.1.2",
+    "rmqtt-js": "^0.1.4",
     "typeorm": "^0.3.27"
-  }
+  },
+  "trustedDependencies": [
+    "@nestjs/core",
+    "protobufjs",
+    "rmqtt-js",
+    "unrs-resolver"
+  ]
 }

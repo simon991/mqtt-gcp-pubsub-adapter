@@ -448,7 +448,7 @@ FROM oven/bun:1.2.22-slim AS base
 WORKDIR /app
 
 FROM base AS deps
-COPY package.json bun.lock package-lock.json ./
+COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 
 FROM base AS builder
