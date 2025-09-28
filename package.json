@@ -39,6 +39,7 @@
     "mqtt": "^5.14.1",
     "prettier": "^3.6.2",
     "supertest": "^7.1.4",
+    "testcontainers": "^11.6.0",
     "ts-jest": "^29.4.4",
     "ts-node": "^10.9.2",
     "typeorm-pglite": "^0.3.2",

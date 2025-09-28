@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { DeviceModule } from '../device/device.module';
 import { Device } from '../device/entities/device.entity';
@@ -13,7 +13,7 @@ import { MqttMessageForwarderService } from './services/mqtt-message-forwarder.s
   imports: [
     TypeOrmModule.forFeature([Device]),
     DeviceModule,
-    PubsubModule,
+    forwardRef(() => PubsubModule),
   ],
   providers: [
     MqttBrokerService,

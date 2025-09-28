@@ -26,6 +26,7 @@ describe('PubsubClientService', () => {
       removeListener: jest.fn().mockImplementation((event: string, handler: (...args: any[]) => void) => {
         listeners[event] = (listeners[event] || []).filter((existing) => existing !== handler);
       }),
+      close: jest.fn().mockResolvedValue(undefined),
     };
 
     mockTopic = {
@@ -150,6 +151,18 @@ describe('PubsubClientService', () => {
 
     expect(mockSubscription.removeListener).toHaveBeenCalledWith('message', expect.any(Function));
     expect(mockSubscription.removeListener).toHaveBeenCalledWith('error', expect.any(Function));
+    expect(mockSubscription.close).toHaveBeenCalled();
     expect(mockClient.close).toHaveBeenCalled();
+  });
+
+  it('closes the subscription when removing a subscriber', async () => {
+    const handler = jest.fn().mockResolvedValue(undefined);
+    await service.registerSubscriber({ name: mockSubscription.name, topic: 'topic-name' }, handler);
+
+    await service.removeSubscriber(mockSubscription.name);
+
+    expect(mockSubscription.close).toHaveBeenCalledTimes(1);
+    const subscriptions = (service as unknown as { subscriptions: Map<string, unknown> }).subscriptions;
+    expect(subscriptions.has(mockSubscription.name)).toBe(false);
   });
 });

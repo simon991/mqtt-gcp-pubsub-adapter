@@ -35,6 +35,11 @@ export interface AppConfig {
   pubsubCircuitBreakerFailureThreshold: number;
   pubsubCircuitBreakerResetTimeoutMs: number;
   pubsubHealthCheckTimeoutMs: number;
+  pubsubCommandTopic: string;
+  pubsubCommandSubscription: string;
+  pubsubCommandAckDeadlineSeconds: number;
+  pubsubCommandMaxMessages: number;
+  pubsubCommandMaxDeliveryAttempts: number;
 }
 
 export const configuration = (): AppConfig => ({
@@ -72,6 +77,11 @@ export const configuration = (): AppConfig => ({
   pubsubCircuitBreakerFailureThreshold: parseInt(process.env.PUBSUB_CIRCUIT_BREAKER_FAILURE_THRESHOLD || '5', 10),
   pubsubCircuitBreakerResetTimeoutMs: parseInt(process.env.PUBSUB_CIRCUIT_BREAKER_RESET_TIMEOUT_MS || '30000', 10),
   pubsubHealthCheckTimeoutMs: parseInt(process.env.PUBSUB_HEALTHCHECK_TIMEOUT_MS || '5000', 10),
+  pubsubCommandTopic: process.env.PUBSUB_COMMAND_TOPIC || 'command',
+  pubsubCommandSubscription: process.env.PUBSUB_COMMAND_SUBSCRIPTION || 'mqtt-command-distributor',
+  pubsubCommandAckDeadlineSeconds: parseInt(process.env.PUBSUB_COMMAND_ACK_DEADLINE_SECONDS || '30', 10),
+  pubsubCommandMaxMessages: parseInt(process.env.PUBSUB_COMMAND_MAX_MESSAGES || '10', 10),
+  pubsubCommandMaxDeliveryAttempts: parseInt(process.env.PUBSUB_COMMAND_MAX_DELIVERY_ATTEMPTS || '5', 10),
 });
 
 export const validationSchema = Joi.object({
@@ -109,4 +119,9 @@ export const validationSchema = Joi.object({
   PUBSUB_CIRCUIT_BREAKER_FAILURE_THRESHOLD: Joi.number().integer().min(1).default(5),
   PUBSUB_CIRCUIT_BREAKER_RESET_TIMEOUT_MS: Joi.number().integer().positive().default(30000),
   PUBSUB_HEALTHCHECK_TIMEOUT_MS: Joi.number().integer().positive().default(5000),
+  PUBSUB_COMMAND_TOPIC: Joi.string().default('command'),
+  PUBSUB_COMMAND_SUBSCRIPTION: Joi.string().default('mqtt-command-distributor'),
+  PUBSUB_COMMAND_ACK_DEADLINE_SECONDS: Joi.number().integer().min(10).default(30),
+  PUBSUB_COMMAND_MAX_MESSAGES: Joi.number().integer().min(1).default(10),
+  PUBSUB_COMMAND_MAX_DELIVERY_ATTEMPTS: Joi.number().integer().min(1).default(5),
 });

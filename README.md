@@ -53,6 +53,8 @@ Tests run through Jest via the project’s Bun scripts. The `test` family of com
 - Coverage report: `bun run test:cov`
 - Focus a single file: `bun run test -- src/modules/device/device.module.integration.spec.ts`
 
+> **Note:** The Pub/Sub command distributor integration spec spins up the Google Pub/Sub emulator through Testcontainers. Ensure Docker is running locally before executing the full suite or invoke just that file with `bun run test -- src/modules/pubsub/services/command-distributor.integration.spec.ts`.
+
 The device integration suite executes the real TypeORM migrations against an in-memory PGlite database, then exercises the device lifecycle and activity logging services end-to-end. MQTT-related specs still spin up a live `rmqtt-js` broker and interact with it using the official `mqtt` client library, so authentication and authorization hooks are verified without mocks.
 
 Shared helpers for MQTT tests live in `src/modules/mqtt/test-utils/mqtt-test.utils.ts`. These utilities handle port allocation, client lifecycle management, and polling assertions so the service specs stay focused on behaviour.
@@ -78,6 +80,16 @@ Client messages that pass authentication and authorization are transformed and f
 - Deduplication window (SHA-256 digest of topic, payload, and device identifiers) to keep QoS retries or client glitches from flooding Pub/Sub.
 - Automatic retry with exponential backoff layered on top of the Pub/Sub client's own resilience primitives (circuit breaker + retries). After the final attempt the message is marked as failed and logged with context for observability.
 - Lightweight in-memory metrics (forwarded, dropped, duplicates, retried, failed, queue depth) available via the forwarder service for future health checks.
+
+### Pub/Sub → MQTT command distribution
+
+Inbound commands published to the `PUBSUB_COMMAND_TOPIC` are streamed through a dedicated distributor that preserves per-device ordering, validates device state, and pushes the payload onto the MQTT broker:
+
+- The service auto-creates the subscription (with message ordering enabled) and enforces flow-control limits via `PUBSUB_COMMAND_MAX_MESSAGES` so the broker can't be overwhelmed.
+- Each command requires a `deviceUsername` attribute; the distributor resolves the target device, ensures it's active, and fans the payload out to `command/{deviceName}`.
+- MQTT delivery uses QoS 1 (`AtLeastOnce`) by default and honours optional `mqttQos` / `mqttRetain` attributes when set.
+- Transient failures (e.g., broker outage) trigger Pub/Sub retries; after `PUBSUB_COMMAND_MAX_DELIVERY_ATTEMPTS` the command is dropped with contextual logging.
+- Invalid or orphaned commands (missing attributes, inactive devices) are acknowledged immediately to keep the subscription healthy.
 
 ## Project Structure
 
@@ -106,3 +118,8 @@ Google Pub/Sub connectivity is controlled through the following environment vari
 - `MQTT_FORWARDER_DEDUP_TTL_MS` – Deduplication window in milliseconds; identical messages inside the window are skipped (default `60000`).
 - `MQTT_FORWARDER_MAX_ATTEMPTS` – Total publish attempts (initial try + retries) before a message is marked as failed (default `4`).
 - `MQTT_FORWARDER_RETRY_BACKOFF_MS` – Base delay in milliseconds used for exponential backoff between retries (default `100`).
+- `PUBSUB_COMMAND_TOPIC` – Pub/Sub topic that carries device commands to be fanned out to MQTT (default `command`).
+- `PUBSUB_COMMAND_SUBSCRIPTION` – Subscription name consumed by the command distributor service (default `mqtt-command-distributor`).
+- `PUBSUB_COMMAND_ACK_DEADLINE_SECONDS` – Ack deadline for the command subscription (default `30`).
+- `PUBSUB_COMMAND_MAX_MESSAGES` – Maximum number of in-flight Pub/Sub messages processed concurrently (default `10`).
+- `PUBSUB_COMMAND_MAX_DELIVERY_ATTEMPTS` – Delivery attempts before a command is dropped instead of retried (default `5`).

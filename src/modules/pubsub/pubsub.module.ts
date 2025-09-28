@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { PubSub } from '@google-cloud/pubsub';
 import { AppConfig } from '@/config/configuration';
@@ -7,9 +7,12 @@ import { PUBSUB_CLIENT, PUBSUB_CONFIG } from './constants/pubsub.constants';
 import { PubsubCircuitBreakerService } from './services/pubsub-circuit-breaker.service';
 import { PubsubClientService } from './services/pubsub-client.service';
 import { PubsubHealthIndicator } from './health/pubsub.health.indicator';
+import { MqttModule } from '../mqtt/mqtt.module';
+import { DeviceModule } from '../device/device.module';
+import { CommandDistributorService } from './services/command-distributor.service';
 
 @Module({
-  imports: [ConfigModule],
+  imports: [ConfigModule, DeviceModule, forwardRef(() => MqttModule)],
   providers: [
     {
       provide: PUBSUB_CONFIG,
@@ -33,7 +36,8 @@ import { PubsubHealthIndicator } from './health/pubsub.health.indicator';
     PubsubCircuitBreakerService,
     PubsubClientService,
     PubsubHealthIndicator,
+    CommandDistributorService,
   ],
-  exports: [PubsubClientService, PubsubHealthIndicator],
+  exports: [PubsubClientService, PubsubHealthIndicator, CommandDistributorService],
 })
 export class PubsubModule {}

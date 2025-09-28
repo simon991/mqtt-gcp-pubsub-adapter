@@ -124,6 +124,17 @@ export class PubsubClientService implements PubsubClient, OnModuleDestroy {
       subscription.removeListener('error', errorHandler);
       this.subscriptionErrorHandlers.delete(subscriptionName);
     }
+
+    this.subscriptions.delete(subscriptionName);
+
+    try {
+      await subscription.close();
+    } catch (error) {
+      this.logger.warn(
+        `Failed to close Pub/Sub subscription ${subscriptionName}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+    }
   }
 
   async checkHealth(): Promise<void> {
@@ -142,6 +153,15 @@ export class PubsubClientService implements PubsubClient, OnModuleDestroy {
       const errorHandler = this.subscriptionErrorHandlers.get(name);
       if (errorHandler) {
         subscription.removeListener('error', errorHandler);
+      }
+
+      try {
+        await subscription.close();
+      } catch (error) {
+        this.logger.warn(
+          `Failed to close Pub/Sub subscription ${name} during shutdown: ${(error as Error).message}`,
+          (error as Error).stack,
+        );
       }
     }
 
