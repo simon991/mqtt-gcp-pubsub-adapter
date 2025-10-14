@@ -15,6 +15,7 @@ import { MqttBrokerService } from '@/modules/mqtt/services/mqtt-broker.service';
 import { MqttAuthService } from '@/modules/mqtt/services/mqtt-auth.service';
 import { MqttAuthorizationService } from '@/modules/mqtt/services/mqtt-authorization.service';
 import { MqttMessageForwarderService } from '@/modules/mqtt/services/mqtt-message-forwarder.service';
+import { ConnectionRegistryService } from '@/modules/mqtt/services/connection-registry.service';
 import { connectTestClient, getFreePort, waitFor } from '@/modules/mqtt/test-utils/mqtt-test.utils';
 
 process.env.TESTCONTAINERS_RYUK_DISABLED = process.env.TESTCONTAINERS_RYUK_DISABLED ?? 'true';
@@ -111,6 +112,19 @@ describe('CommandDistributorService (integration)', () => {
     } as unknown as DeviceActivityService;
   };
 
+  const createConnectionRegistry = (): ConnectionRegistryService => {
+    return {
+      resolveInstance: jest.fn(async () => '127.0.0.1'),
+      isLocalInstance: jest.fn(() => true),
+      removeClient: jest.fn().mockResolvedValue(undefined),
+      registerClient: jest.fn().mockResolvedValue(undefined),
+      cleanupLocalConnections: jest.fn().mockResolvedValue(undefined),
+      getLocalInstanceIp: jest.fn().mockReturnValue('127.0.0.1'),
+      onModuleInit: jest.fn().mockResolvedValue(undefined),
+      onModuleDestroy: jest.fn().mockResolvedValue(undefined),
+    } as unknown as ConnectionRegistryService;
+  };
+
   const createPubsubConfig = (host: string): PubsubConfig => ({
     projectId,
     emulatorHost: host,
@@ -193,6 +207,10 @@ describe('CommandDistributorService (integration)', () => {
           useValue: {
             forwardMessage: jest.fn(),
           },
+        },
+        {
+          provide: ConnectionRegistryService,
+          useValue: createConnectionRegistry(),
         },
       ],
     }).compile();

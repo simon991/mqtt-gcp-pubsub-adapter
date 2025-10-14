@@ -143,6 +143,27 @@ export class PubsubClientService implements PubsubClient, OnModuleDestroy {
     });
   }
 
+  async checkSubscriptionsHealth(subscriptionNames: string[], requireActiveHandler = true): Promise<void> {
+    await Promise.all(
+      subscriptionNames
+        .filter((name) => !!name)
+        .map(async (subscriptionName) => {
+          const subscription =
+            this.subscriptions.get(subscriptionName) ?? this.client.subscription(subscriptionName);
+
+          const [exists] = await this.executeWithResilience<[boolean]>(() => subscription.exists());
+
+          if (!exists) {
+            throw new Error(`Pub/Sub subscription ${subscriptionName} does not exist`);
+          }
+
+          if (requireActiveHandler && !this.subscriptionHandlers.has(subscriptionName)) {
+            throw new Error(`Pub/Sub subscription ${subscriptionName} is not registered locally`);
+          }
+        }),
+    );
+  }
+
   async shutdown(): Promise<void> {
     for (const [name, subscription] of this.subscriptions.entries()) {
       const handler = this.subscriptionHandlers.get(name);

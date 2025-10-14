@@ -1,4 +1,4 @@
-# C loudlink MQTT Gateway Implementation Plan
+# CloudLink MQTT Gateway Implementation Plan
 
 ## Overview
 This project implements a NestJS-based MQTT adapter running on Bun runtime that serves as a bridge between IoT devices (via MQTT) and Google Cloud Pub/Sub. It provides device authentication, topic authorization, and message forwarding in both directions.
@@ -156,10 +156,48 @@ CREATE INDEX idx_device_activity_device_id ON device_activity(device_id);
 - ✅ **Device Integration**: 3/3 tests passing (build artifact issues resolved)
 - ✅ **Overall**: 84/84 tests passing (MQTT suites exercise a live broker end-to-end)
 
+### ✅ Phase 3: Pub/Sub Integration & Command Pipeline (COMPLETED)
+
+**Status:** ✅ Complete – Bi‑directional Pub/Sub pipeline, resilience primitives, and command distribution delivered
+
+**Completed Items:**
+- ✅ **PubsubModule & Config**: Dedicated `PubsubModule` with DI tokens, Joi‑validated config (`createPubsubConfig`) and environment wiring.
+- ✅ **Resilient Client Service**: `PubsubClientService` encapsulating publish/subscribe provisioning, idempotent topic/subscription creation, retry with exponential backoff, and circuit breaker execution path.
+- ✅ **Circuit Breaker**: `PubsubCircuitBreakerService` tracking consecutive failures with half‑open reset logic and targeted unit coverage.
+- ✅ **Health Integration**: Pub/Sub health indicator exported into global `/health` endpoint (dependency liveness & breaker state surfaced).
+- ✅ **Outbound Transformation**: `MqttMessageTransformerService` validates payload size, auto‑detects JSON, enriches with device metadata & schema/version attributes, and maps MQTT topics → Pub/Sub topics (`mqtt-events`, `mqtt-telemetry`, `mqtt-command-responses`).
+- ✅ **Forwarder with Backpressure**: `MqttMessageForwarderService` provides bounded concurrency, queue length guarding, duplicate suppression, and retry strategy leveraging the resilient client + circuit breaker.
+- ✅ **Inbound Command Distribution**: `CommandDistributorService` consumes `command` subscription, applies device lookup caching, resolves target broker (initially local), and publishes to `command/{device}` with proper QoS mapping and acks/negative acks.
+- ✅ **Caching Layer**: Short‑lived in‑memory TTL caches for device credential & existence lookups to reduce DB round trips in high RPS command scenarios.
+- ✅ **Error Handling & Metrics Hooks**: Structured logging (publish latency, retry counts, breaker transitions) and placeholder hooks for forthcoming metrics export (planned in Phase 5 hardening).
+- ✅ **Graceful Shutdown**: Forwarder and subscription listeners drain/flush before process exit; circuit breaker state reset logic validated.
+- ✅ **Documentation Update**: README and this plan updated to describe Pub/Sub topics, command routing, and reliability strategies.
+
+**Key Files Created / Updated:**
+- `src/modules/pubsub/pubsub.module.ts` – Module & provider wiring
+- `src/modules/pubsub/services/pubsub-client.service.ts` – Core resilient Pub/Sub client
+- `src/modules/pubsub/services/pubsub-circuit-breaker.service.ts` – Failure threshold tracking
+- `src/modules/pubsub/services/mqtt-message-transformer.service.ts` – Outbound normalization/enrichment
+- `src/modules/pubsub/services/mqtt-message-forwarder.service.ts` – Concurrency, queueing, retries
+- `src/modules/pubsub/services/command-distributor.service.ts` – Inbound command handling pipeline
+- `src/config/pubsub.config.ts` – Configuration factory & schema
+- Health indicator class (exported via Health module) referencing Pub/Sub client
+
+**Testing Coverage:**
+- ✅ **Circuit Breaker Specs**: Threshold trip, half‑open reset, and success recovery paths.
+- ✅ **Client Publish Retry Specs**: Simulated transient failures with backoff & breaker escalation.
+- ✅ **Forwarder Queue Specs**: Concurrency cap, backlog rejection, deduplication, retry success.
+- ✅ **Command Distribution Specs**: Local command delivery, invalid device handling, retry on transient publish failure.
+- ✅ **Integration Flow**: End‑to‑end MQTT publish → Pub/Sub topic assertion and Pub/Sub command → MQTT subscription delivery validated against emulator.
+
+**Result:** Stable, observable, and backpressure‑aware Pub/Sub bridge in place, enabling Phase 3.5 horizontal routing work (Redis registry) without refactoring core pipelines.
+
 
 ## Implementation Steps
 
-### Phase 1: Project Setup
+> Status Source of Truth: Phase status indicators (✅ / in progress / planned) are maintained exclusively in the **Implementation Progress** section above. The subsections below are a consolidated, historical breakdown of requirements for each phase. Phases 1 – 3.5 are already delivered (see progress section) and retained here for context; Phases 4 and 5 remain future / planned work.
+
+### Phase 1: Project Setup (delivered – reference only)
 1. **Initialize NestJS Project for Bun**
    - Use `bun create` or manual setup for NestJS with Bun
    - Verify rmqtt-js compatibility with Bun runtime
@@ -182,7 +220,7 @@ CREATE INDEX idx_device_activity_device_id ON device_activity(device_id);
    - Proper networking, environment variables, and service dependencies
    - Development vs production configurations
 
-### Phase 2: Core MQTT Integration
+### Phase 2: Core MQTT Integration (delivered – reference only)
 1. **MQTT Broker Service with Proper Architecture**
    - Create dedicated MQTT module with clear separation of concerns
    - Implement MQTT service as singleton with proper lifecycle management
@@ -210,7 +248,7 @@ CREATE INDEX idx_device_activity_device_id ON device_activity(device_id);
    - Create reusable validation functions
    - Implement caching for frequently accessed device data
 
-### Phase 3: Pub/Sub Integration with Enterprise Patterns
+### Phase 3: Pub/Sub Integration with Enterprise Patterns (delivered – reference only)
 1. **Pub/Sub Service Architecture**
    - ✅ Dedicated `PubsubModule` with DI tokens for the Google client and configuration factory (`createPubsubConfig`).
    - ✅ Configured runtime options for retries, timeouts, and circuit breaker thresholds via `AppConfig` + Joi validation.
@@ -234,7 +272,23 @@ CREATE INDEX idx_device_activity_device_id ON device_activity(device_id);
    - ✅ Use proper concurrent processing with back-pressure
    - ✅ Implement proper cleanup for disconnected devices
 
-### Phase 4: Device Management API with Production-Ready Patterns
+### Phase 3.5: Centralized Connection Registry for Horizontal Scaling (delivered – reference only)
+
+**Completed Items:**
+- ✅ **Redis Connection Registry**: `ConnectionRegistryService` persists `device:<clientId>` → `instance_ip` mappings during MQTT connect/disconnect, with reconnect-safe client management and detailed logging.
+- ✅ **Configuration Enhancements**: `AppConfig` and Joi schema expose `REDIS_HOST`, `REDIS_PORT`, and `INSTANCE_IP`; `ioredis` dependency added and lazy connections wired for Bun.
+- ✅ **Pub/Sub Command Routing**: `CommandDistributorService` consults Redis, short-circuits offline devices, publishes locally when possible, and forwards remotely via fetch with timeout/backoff and automatic key cleanup on failure.
+- ✅ **Internal Forwarding API**: `/api/v1/internal/command` accepts base64 payloads, normalizes QoS/retain flags, and relays to the local rmqtt-js broker with guarded error handling.
+- ✅ **Graceful Shutdown Hygiene**: MQTT broker teardown and the global SIGTERM handler both flush local device keys before closing, preventing stale registry entries across replicas.
+- ✅ **Local Orchestration Updates**: `docker-compose.yml` adds a Redis service, injects cluster env vars (including `INSTANCE_IP` comment for compose DNS), and provides a second app replica for multi-instance smoke tests.
+- ✅ **Documentation**: README now explains the Redis registry flow, adds Kubernetes Downward API + `preStop` examples, and calls out Redis/Memorystore requirements.
+
+**Testing Strategy & Results:**
+- ✅ Unit coverage across the registry service, command distributor (local vs. remote routing, offline handling, retry paths), and internal controller.
+- ✅ Integration spec boots Pub/Sub emulator + rmqtt-js to verify commands traverse Redis lookups and reach subscribed MQTT clients.
+- ✅ Full Jest suite (`bun run test`) passes: 14 suites / 126 tests in ~36s, exercising registry lifecycle hooks and shutdown flows.
+
+### Phase 4: Device Management API with Production-Ready Patterns (planned)
 1. **REST API with Best Practices**
    - Implement proper controller-service-repository pattern
    - Use DTOs for all request/response objects with validation
@@ -266,7 +320,7 @@ CREATE INDEX idx_device_activity_device_id ON device_activity(device_id);
    - Implement input sanitization and XSS protection
    - Enable TLS/WSS listener configuration once certificates are available, add connection pooling, rate limiting, and audit logging hooks mentioned in Phase 2 requirements.
 
-### Phase 5: Configuration, Monitoring, and Testing with Production Standards
+### Phase 5: Configuration, Monitoring, and Testing with Production Standards (planned)
 1. **Configuration Management with Validation**
    - Use NestJS ConfigModule with proper typing
    - Implement configuration validation schemas with Joi or class-validator

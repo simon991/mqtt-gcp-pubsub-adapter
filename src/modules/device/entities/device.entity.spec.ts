@@ -1,5 +1,6 @@
 import { Device } from './device.entity';
 import * as bcrypt from 'bcryptjs';
+import { instanceToPlain } from 'class-transformer';
 
 describe('Device Entity', () => {
   let device: Device;
@@ -37,20 +38,20 @@ describe('Device Entity', () => {
     });
   });
 
-  describe('toJSON', () => {
+  describe('omit sensitive fields', () => {
     it('should exclude passwordHash and password from JSON output', () => {
       device.password = 'plain-password';
-      
-      const json = device.toJSON();
 
-      expect(json).not.toHaveProperty('passwordHash');
-      expect(json).not.toHaveProperty('password');
-      expect(json).toHaveProperty('id');
-      expect(json).toHaveProperty('deviceName');
-      expect(json).toHaveProperty('username');
-      expect(json).toHaveProperty('isActive');
-      expect(json).toHaveProperty('createdAt');
-      expect(json).toHaveProperty('updatedAt');
+      const plain = instanceToPlain(device);
+
+      expect(plain).not.toHaveProperty('passwordHash');
+      expect(plain).not.toHaveProperty('password');
+      expect(plain).toHaveProperty('id', device.id);
+      expect(plain).toHaveProperty('deviceName', device.deviceName);
+      expect(plain).toHaveProperty('username', device.username);
+      expect(plain).toHaveProperty('isActive', device.isActive);
+      expect(plain).toHaveProperty('createdAt');
+      expect(plain).toHaveProperty('updatedAt');
     });
   });
 });

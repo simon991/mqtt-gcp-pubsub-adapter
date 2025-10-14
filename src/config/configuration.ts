@@ -5,6 +5,11 @@ export interface AppConfig {
   nodeEnv: string;
   apiPort: number;
   logLevel: string;
+
+  // Cluster
+  redisHost: string;
+  redisPort: number;
+  instanceIp: string;
   
   // Database
   databaseHost: string;
@@ -47,6 +52,11 @@ export const configuration = (): AppConfig => ({
   nodeEnv: process.env.NODE_ENV || 'development',
   apiPort: parseInt(process.env.API_PORT || '3000', 10),
   logLevel: process.env.LOG_LEVEL || 'info',
+
+  // Cluster
+  redisHost: process.env.REDIS_HOST || 'localhost',
+  redisPort: parseInt(process.env.REDIS_PORT || '6379', 10),
+  instanceIp: process.env.INSTANCE_IP || '127.0.0.1',
   
   // Database
   databaseHost: process.env.DATABASE_HOST || 'localhost',
@@ -89,6 +99,11 @@ export const validationSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
   API_PORT: Joi.number().port().default(3000),
   LOG_LEVEL: Joi.string().valid('error', 'warn', 'info', 'debug').default('info'),
+
+  // Cluster
+  REDIS_HOST: Joi.string().min(1).default('localhost'),
+  REDIS_PORT: Joi.number().port().default(6379),
+  INSTANCE_IP: Joi.string().min(1).default('127.0.0.1'),
   
   // Database
   DATABASE_HOST: Joi.string().required(),

@@ -7,6 +7,7 @@ import { MqttAuthorizationService } from './mqtt-authorization.service';
 import { MqttMessageForwarderService } from './mqtt-message-forwarder.service';
 import { DeviceService } from '../../device/services/device.service';
 import { DeviceActivityService } from '../../device/services/device-activity.service';
+import { ConnectionRegistryService } from './connection-registry.service';
 import type { AuthenticationRequest } from 'rmqtt-js';
 import {
   connectTestClient,
@@ -220,6 +221,14 @@ describe('MqttAuthService', () => {
     let brokerService: MqttBrokerService;
     let deviceService: { validateCredentials: jest.Mock };
     let deviceActivityService: DeviceActivityServiceMock;
+    let connectionRegistry: {
+      registerClient: jest.Mock;
+      removeClient: jest.Mock;
+      cleanupLocalConnections: jest.Mock;
+      resolveInstance: jest.Mock;
+      isLocalInstance: jest.Mock;
+      getLocalInstanceIp: jest.Mock;
+    };
     let tcpPort: number;
     let wsPort: number;
 
@@ -234,6 +243,15 @@ describe('MqttAuthService', () => {
     beforeEach(async () => {
       tcpPort = await getFreePort();
       wsPort = await getFreePort();
+
+      connectionRegistry = {
+        registerClient: jest.fn().mockResolvedValue(undefined),
+        removeClient: jest.fn().mockResolvedValue(undefined),
+        cleanupLocalConnections: jest.fn().mockResolvedValue(undefined),
+        resolveInstance: jest.fn().mockResolvedValue('127.0.0.1'),
+        isLocalInstance: jest.fn().mockReturnValue(true),
+        getLocalInstanceIp: jest.fn().mockReturnValue('127.0.0.1'),
+      };
 
       moduleRef = await Test.createTestingModule({
         providers: [
@@ -292,6 +310,10 @@ describe('MqttAuthService', () => {
               recordPublish: jest.fn(),
               resolveDeviceByUsername: jest.fn().mockResolvedValue(null),
             },
+          },
+          {
+            provide: ConnectionRegistryService,
+            useValue: connectionRegistry,
           },
         ],
       }).compile();

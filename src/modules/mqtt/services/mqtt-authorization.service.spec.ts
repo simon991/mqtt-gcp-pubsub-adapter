@@ -10,6 +10,7 @@ import { DeviceActivityService } from '../../device/services/device-activity.ser
 import type { SessionInfo, SubscriptionInfo, MqttMessage } from 'rmqtt-js';
 import { connectTestClient, endClient, getFreePort, waitFor } from '../test-utils/mqtt-test.utils';
 import { MQTT_TOPICS } from '../constants/mqtt-topics.constant';
+import { ConnectionRegistryService } from './connection-registry.service';
 
 const createMockDevice = (overrides: Partial<Record<string, unknown>> = {}) => ({
   id: 1,
@@ -37,6 +38,14 @@ describe('MqttAuthorizationService', () => {
     let service: MqttAuthorizationService;
     let deviceService: DeviceService;
     let activityService: ActivityServiceMock;
+    let connectionRegistry: {
+      registerClient: jest.Mock;
+      removeClient: jest.Mock;
+      cleanupLocalConnections: jest.Mock;
+      resolveInstance: jest.Mock;
+      isLocalInstance: jest.Mock;
+      getLocalInstanceIp: jest.Mock;
+    };
 
     const createSession = (username: string): SessionInfo => ({
       clientId: username,
@@ -292,6 +301,14 @@ describe('MqttAuthorizationService', () => {
     let activityService: ActivityServiceMock;
     let tcpPort: number;
     let wsPort: number;
+    let connectionRegistry: {
+      registerClient: jest.Mock;
+      removeClient: jest.Mock;
+      cleanupLocalConnections: jest.Mock;
+      resolveInstance: jest.Mock;
+      isLocalInstance: jest.Mock;
+      getLocalInstanceIp: jest.Mock;
+    };
 
     const clients: MqttClient[] = [];
 
@@ -308,6 +325,15 @@ describe('MqttAuthorizationService', () => {
     beforeEach(async () => {
       tcpPort = await getFreePort();
       wsPort = await getFreePort();
+
+      connectionRegistry = {
+        registerClient: jest.fn().mockResolvedValue(undefined),
+        removeClient: jest.fn().mockResolvedValue(undefined),
+        cleanupLocalConnections: jest.fn().mockResolvedValue(undefined),
+        resolveInstance: jest.fn().mockResolvedValue('127.0.0.1'),
+        isLocalInstance: jest.fn().mockReturnValue(true),
+        getLocalInstanceIp: jest.fn().mockReturnValue('127.0.0.1'),
+      };
 
       moduleRef = await Test.createTestingModule({
         providers: [
@@ -359,6 +385,10 @@ describe('MqttAuthorizationService', () => {
               recordUnsubscribe: jest.fn(),
               resolveDeviceByUsername: jest.fn(),
             },
+          },
+          {
+            provide: ConnectionRegistryService,
+            useValue: connectionRegistry,
           },
         ],
       }).compile();

@@ -24,8 +24,19 @@ import { CommandDistributorService } from './services/command-distributor.servic
       provide: PUBSUB_CLIENT,
       inject: [PUBSUB_CONFIG],
       useFactory: (config: PubsubConfig): PubSub => {
-        if (config.emulatorHost && !process.env.PUBSUB_EMULATOR_HOST) {
-          process.env.PUBSUB_EMULATOR_HOST = config.emulatorHost;
+        if (config.emulatorHost) {
+          if (!process.env.PUBSUB_EMULATOR_HOST) {
+            process.env.PUBSUB_EMULATOR_HOST = config.emulatorHost;
+          }
+          process.env.GOOGLE_CLOUD_PROJECT = config.projectId;
+          process.env.GCLOUD_PROJECT = config.projectId;
+          process.env.GOOGLE_AUTH_DISABLE_ISGCE = '1';
+          process.env.GOOGLE_CLOUD_DISABLE_METADATA = '1';
+          process.env.NO_GCE_CHECK = '1';
+          process.env.METADATA_SERVER_DETECTION = 'none';
+          if (!process.env.GOOGLE_CLOUD_UNIVERSE_DOMAIN) {
+            process.env.GOOGLE_CLOUD_UNIVERSE_DOMAIN = 'googleapis.com';
+          }
         }
 
         return new PubSub({

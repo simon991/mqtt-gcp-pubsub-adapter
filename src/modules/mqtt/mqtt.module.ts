@@ -8,6 +8,9 @@ import { MqttAuthService } from './services/mqtt-auth.service';
 import { MqttAuthorizationService } from './services/mqtt-authorization.service';
 import { MqttMessageTransformerService } from './services/mqtt-message-transformer.service';
 import { MqttMessageForwarderService } from './services/mqtt-message-forwarder.service';
+import { ConnectionRegistryService } from './services/connection-registry.service';
+import { RedisHealthIndicator } from './services/redis-health.indicator';
+import { InternalCommandController } from './controllers/internal-command.controller';
 
 @Module({
   imports: [
@@ -15,12 +18,15 @@ import { MqttMessageForwarderService } from './services/mqtt-message-forwarder.s
     DeviceModule,
     forwardRef(() => PubsubModule),
   ],
+  controllers: [InternalCommandController],
   providers: [
     MqttBrokerService,
     MqttAuthService,
     MqttAuthorizationService,
     MqttMessageTransformerService,
     MqttMessageForwarderService,
+    ConnectionRegistryService,
+    RedisHealthIndicator,
   ],
   exports: [
     MqttBrokerService,
@@ -28,6 +34,8 @@ import { MqttMessageForwarderService } from './services/mqtt-message-forwarder.s
     MqttAuthorizationService,
     MqttMessageTransformerService,
     MqttMessageForwarderService,
+    ConnectionRegistryService,
+    RedisHealthIndicator,
   ],
 })
 export class MqttModule {}

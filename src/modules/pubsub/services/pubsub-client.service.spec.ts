@@ -40,6 +40,7 @@ describe('PubsubClientService', () => {
     mockClient = {
       topic: jest.fn().mockReturnValue(mockTopic),
       getTopics: jest.fn().mockResolvedValue([[]]),
+      subscription: jest.fn().mockReturnValue(mockSubscription),
       close: jest.fn().mockResolvedValue(undefined),
     };
 
@@ -141,6 +142,26 @@ describe('PubsubClientService', () => {
   it('performs health checks via Pub/Sub client', async () => {
     await service.checkHealth();
     expect(mockClient.getTopics).toHaveBeenCalledWith({ pageSize: 1 });
+  });
+
+  it('verifies subscription health when registered locally', async () => {
+    const handler = jest.fn().mockResolvedValue(undefined);
+    await service.registerSubscriber({ name: mockSubscription.name, topic: 'topic-name' }, handler);
+
+    await expect(service.checkSubscriptionsHealth([mockSubscription.name])).resolves.toBeUndefined();
+    expect(mockSubscription.exists).toHaveBeenCalled();
+  });
+
+  it('fails subscription health check when subscription is missing', async () => {
+    mockSubscription.exists.mockResolvedValueOnce([false]);
+
+    await expect(service.checkSubscriptionsHealth(['projects/test/subscriptions/missing'])).rejects.toThrow(
+      /does not exist/,
+    );
+  });
+
+  it('fails subscription health check when handler is not registered', async () => {
+    await expect(service.checkSubscriptionsHealth([mockSubscription.name])).rejects.toThrow(/not registered/);
   });
 
   it('cleans up subscriptions and closes the client on shutdown', async () => {

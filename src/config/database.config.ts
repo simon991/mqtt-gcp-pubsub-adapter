@@ -11,6 +11,7 @@ export const databaseConfig = (
   password: configService.get<string>('databasePassword'),
   database: configService.get<string>('databaseName'),
   entities: [__dirname + '/../**/*.entity{.ts,.js}'],
+  autoLoadEntities: true,
   migrations: ['dist/database/migrations/**/*{.ts,.js}'],
   synchronize: configService.get<string>('nodeEnv') === 'development',
   logging: configService.get<string>('nodeEnv') === 'development',

@@ -3,6 +3,7 @@ import { QoS } from 'rmqtt-js';
 import { CommandDistributorService } from './command-distributor.service';
 import { MqttBrokerService } from '@/modules/mqtt/services/mqtt-broker.service';
 import { DeviceService } from '@/modules/device/services/device.service';
+import { ConnectionRegistryService } from '@/modules/mqtt/services/connection-registry.service';
 
 describe('CommandDistributorService', () => {
   const configValues = {
@@ -25,6 +26,11 @@ describe('CommandDistributorService', () => {
   let deviceService: {
     findByUsername: jest.Mock;
   };
+  let connectionRegistry: {
+    resolveInstance: jest.Mock;
+    isLocalInstance: jest.Mock;
+    removeClient: jest.Mock;
+  };
   let configService: {
     get: jest.Mock;
   };
@@ -33,6 +39,7 @@ describe('CommandDistributorService', () => {
   };
   let service: CommandDistributorService;
   let subscriberHandler: ((message: Message) => Promise<void>) | undefined;
+  const originalFetch = global.fetch;
 
   beforeEach(() => {
     subscriberHandler = undefined;
@@ -55,8 +62,24 @@ describe('CommandDistributorService', () => {
       findByUsername: jest.fn(),
     };
 
+    connectionRegistry = {
+      resolveInstance: jest.fn().mockResolvedValue('127.0.0.1'),
+      isLocalInstance: jest.fn().mockReturnValue(true),
+      removeClient: jest.fn().mockResolvedValue(undefined),
+    };
+
     configService = {
-      get: jest.fn((key: keyof typeof configValues) => configValues[key]),
+      get: jest.fn((key: keyof typeof configValues | string) => {
+        if (key in configValues) {
+          return configValues[key as keyof typeof configValues];
+        }
+
+        if (key === 'apiPort') {
+          return 3000;
+        }
+
+        return undefined;
+      }),
     } as any;
 
     moduleRef = {
@@ -76,8 +99,13 @@ describe('CommandDistributorService', () => {
     service = new CommandDistributorService(
       pubsubClient as any,
       moduleRef as any,
+      connectionRegistry as any,
       configService as any,
     );
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
   });
 
   const createMessage = (overrides: Partial<Message> = {}): Message =>
@@ -126,6 +154,7 @@ describe('CommandDistributorService', () => {
 
     await subscriberHandler!(message);
 
+  expect(connectionRegistry.resolveInstance).toHaveBeenCalledWith('device-user');
     expect(deviceService.findByUsername).toHaveBeenCalledWith('device-user');
     expect(mqttBroker.publishMessage).toHaveBeenCalledTimes(1);
     const [topic, payload, options] = mqttBroker.publishMessage.mock.calls[0];
@@ -158,6 +187,45 @@ describe('CommandDistributorService', () => {
     expect(mqttBroker.publishMessage).not.toHaveBeenCalled();
   });
 
+  it('ignores messages when the device is offline', async () => {
+    await service.onModuleInit();
+    connectionRegistry.resolveInstance.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+
+    deviceService.findByUsername.mockResolvedValue({
+      deviceName: 'device-one',
+      username: 'device-user',
+      isActive: true,
+    });
+
+    await subscriberHandler!(createMessage());
+
+    expect(connectionRegistry.resolveInstance).toHaveBeenCalledWith('device-user');
+    expect(mqttBroker.publishMessage).not.toHaveBeenCalled();
+  });
+
+  it('forwards messages to a remote instance', async () => {
+    await service.onModuleInit();
+    const fetchSpy = jest.fn().mockResolvedValue({ ok: true, text: jest.fn().mockResolvedValue('') } as unknown as Response);
+    global.fetch = fetchSpy as unknown as typeof fetch;
+
+    connectionRegistry.resolveInstance.mockResolvedValueOnce('10.0.0.5');
+    connectionRegistry.isLocalInstance.mockReturnValue(false);
+
+    deviceService.findByUsername.mockResolvedValue({
+      deviceName: 'device-one',
+      username: 'device-user',
+      isActive: true,
+    });
+
+    await subscriberHandler!(createMessage());
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://10.0.0.5:3000/api/v1/internal/command',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(mqttBroker.publishMessage).not.toHaveBeenCalled();
+  });
+
   it('throws to trigger retry when MQTT publish fails', async () => {
     await service.onModuleInit();
     const error = new Error('broker-offline');
@@ -167,6 +235,9 @@ describe('CommandDistributorService', () => {
       username: 'device-user',
       isActive: true,
     });
+
+    connectionRegistry.resolveInstance.mockResolvedValueOnce('127.0.0.1');
+    connectionRegistry.isLocalInstance.mockReturnValue(true);
 
     await expect(subscriberHandler!(createMessage())).rejects.toThrow('broker-offline');
   });

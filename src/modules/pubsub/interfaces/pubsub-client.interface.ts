@@ -32,5 +32,6 @@ export interface PubsubClient {
   registerSubscriber(request: PubsubSubscriptionRequest, handler: PubsubMessageHandler): Promise<Subscription>;
   removeSubscriber(subscriptionName: string): Promise<void>;
   checkHealth(): Promise<void>;
+  checkSubscriptionsHealth(subscriptionNames: string[], requireActiveHandler?: boolean): Promise<void>;
   shutdown(): Promise<void>;
 }

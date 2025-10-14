@@ -7,6 +7,7 @@ import { MqttAuthorizationService } from './mqtt-authorization.service';
 import { DeviceActivityService } from '../../device/services/device-activity.service';
 import { MqttMessageForwarderService } from './mqtt-message-forwarder.service';
 import { connectTestClient, endClient, getFreePort, waitFor } from '../test-utils/mqtt-test.utils';
+import { ConnectionRegistryService } from './connection-registry.service';
 
 type DeviceActivityServiceMock = {
   recordAuthSuccess: jest.Mock;
@@ -29,6 +30,14 @@ describe('MqttBrokerService', () => {
   };
   let deviceActivityService: DeviceActivityServiceMock;
   let messageForwarder: { forwardMessage: jest.Mock };
+  let connectionRegistry: {
+    registerClient: jest.Mock;
+    removeClient: jest.Mock;
+    cleanupLocalConnections: jest.Mock;
+    resolveInstance: jest.Mock;
+    isLocalInstance: jest.Mock;
+    getLocalInstanceIp: jest.Mock;
+  };
 
   let tcpPort: number;
   let wsPort: number;
@@ -41,6 +50,15 @@ describe('MqttBrokerService', () => {
   beforeEach(async () => {
     tcpPort = await getFreePort();
     wsPort = await getFreePort();
+
+    connectionRegistry = {
+      registerClient: jest.fn().mockResolvedValue(undefined),
+      removeClient: jest.fn().mockResolvedValue(undefined),
+      cleanupLocalConnections: jest.fn().mockResolvedValue(undefined),
+      resolveInstance: jest.fn().mockResolvedValue('127.0.0.1'),
+      isLocalInstance: jest.fn().mockReturnValue(true),
+      getLocalInstanceIp: jest.fn().mockReturnValue('127.0.0.1'),
+    };
 
     module = await Test.createTestingModule({
       providers: [
@@ -105,6 +123,10 @@ describe('MqttBrokerService', () => {
           useValue: {
             forwardMessage: jest.fn(),
           },
+        },
+        {
+          provide: ConnectionRegistryService,
+          useValue: connectionRegistry,
         },
       ],
     }).compile();

@@ -7,6 +7,7 @@ import { MqttAuthorizationService } from './mqtt-authorization.service';
 import { DeviceActivityService } from '../../device/services/device-activity.service';
 import { mqttConfig } from '../../../config/mqtt.config';
 import { MqttMessageForwarderService } from './mqtt-message-forwarder.service';
+import { ConnectionRegistryService } from './connection-registry.service';
 
 @Injectable()
 export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
@@ -20,6 +21,7 @@ export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
     private readonly authorizationService: MqttAuthorizationService,
     private readonly deviceActivityService: DeviceActivityService,
     private readonly messageForwarder: MqttMessageForwarderService,
+    private readonly connectionRegistry: ConnectionRegistryService,
   ) {
     this.config = mqttConfig(this.configService);
     this.mqttServer = new MqttServer();
@@ -31,6 +33,7 @@ export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
+    await this.connectionRegistry.cleanupLocalConnections();
     await this.stopBroker();
   }
 
@@ -60,6 +63,7 @@ export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
 
       onClientConnected: (session) => {
         this.logger.log(`Client connected: ${session.clientId} (username: ${session.username})`);
+        void this.safeRegisterConnection(session.clientId ?? session.username ?? undefined);
         void this.handleConnectionEstablished(session.username ?? undefined, session.remoteAddr ?? undefined);
       },
 
@@ -67,6 +71,7 @@ export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
         this.logger.log(
           `Client disconnected: ${session.clientId} (username: ${session.username}, reason: ${info?.reason || 'unknown'})`,
         );
+        void this.safeRemoveConnection(session.clientId ?? session.username ?? undefined);
         void this.handleDisconnection(session.username ?? undefined, session.remoteAddr ?? undefined, info?.reason);
       },
 
@@ -256,6 +261,28 @@ export class MqttBrokerService implements OnModuleInit, OnModuleDestroy {
     if (device) {
       const payloadString = typeof payload === 'string' ? payload : payload.toString();
       await this.deviceActivityService.recordPublish(device, topic, payloadString);
+    }
+  }
+
+  private async safeRegisterConnection(clientId?: string | null): Promise<void> {
+    try {
+      await this.connectionRegistry.registerClient(clientId ?? null);
+    } catch (error) {
+      this.logger.error(
+        `Failed to register connection for client ${clientId ?? 'unknown'}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+    }
+  }
+
+  private async safeRemoveConnection(clientId?: string | null): Promise<void> {
+    try {
+      await this.connectionRegistry.removeClient(clientId ?? null);
+    } catch (error) {
+      this.logger.error(
+        `Failed to remove connection for client ${clientId ?? 'unknown'}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
     }
   }
 

@@ -8,6 +8,7 @@ import { PubsubClientService } from './pubsub-client.service';
 import { MqttBrokerService } from '@/modules/mqtt/services/mqtt-broker.service';
 import { DeviceService } from '@/modules/device/services/device.service';
 import { createCommandTopic } from '@/modules/mqtt/constants/mqtt-topics.constant';
+import { ConnectionRegistryService } from '@/modules/mqtt/services/connection-registry.service';
 
 interface CommandDistributionOptions {
   topic: string;
@@ -42,13 +43,17 @@ export class CommandDistributorService implements OnModuleInit, OnModuleDestroy 
   private subscriptionName?: string;
   private mqttBroker?: MqttBrokerService;
   private deviceServiceRef?: DeviceService;
+  private readonly apiPort: number;
+  private readonly forwardTimeoutMs = 5000;
 
   constructor(
     private readonly pubsubClient: PubsubClientService,
     private readonly moduleRef: ModuleRef,
-    configService: ConfigService<AppConfig>,
+    private readonly connectionRegistry: ConnectionRegistryService,
+    private readonly configService: ConfigService<AppConfig>,
   ) {
-    this.options = this.resolveOptions(configService);
+    this.options = this.resolveOptions();
+    this.apiPort = this.configService.get('apiPort', { infer: true }) ?? 3000;
   }
 
   async onModuleInit(): Promise<void> {
@@ -59,12 +64,12 @@ export class CommandDistributorService implements OnModuleInit, OnModuleDestroy 
     await this.stop();
   }
 
-  private resolveOptions(configService: ConfigService<AppConfig>): CommandDistributionOptions {
-    const topic = configService.get('pubsubCommandTopic', { infer: true }) ?? 'command';
-    const subscription = configService.get('pubsubCommandSubscription', { infer: true }) ?? 'mqtt-command-distributor';
-    const ackDeadlineSeconds = Math.max(10, configService.get('pubsubCommandAckDeadlineSeconds', { infer: true }) ?? 30);
-    const maxMessages = Math.max(1, configService.get('pubsubCommandMaxMessages', { infer: true }) ?? 10);
-    const maxDeliveryAttempts = Math.max(1, configService.get('pubsubCommandMaxDeliveryAttempts', { infer: true }) ?? 5);
+  private resolveOptions(): CommandDistributionOptions {
+    const topic = this.configService.get('pubsubCommandTopic', { infer: true }) ?? 'command';
+    const subscription = this.configService.get('pubsubCommandSubscription', { infer: true }) ?? 'mqtt-command-distributor';
+    const ackDeadlineSeconds = Math.max(10, this.configService.get('pubsubCommandAckDeadlineSeconds', { infer: true }) ?? 30);
+    const maxMessages = Math.max(1, this.configService.get('pubsubCommandMaxMessages', { infer: true }) ?? 10);
+    const maxDeliveryAttempts = Math.max(1, this.configService.get('pubsubCommandMaxDeliveryAttempts', { infer: true }) ?? 5);
 
     return {
       topic,
@@ -182,6 +187,28 @@ export class CommandDistributorService implements OnModuleInit, OnModuleDestroy 
   }
 
   private async deliverCommand(envelope: CommandEnvelope): Promise<void> {
+    let targetInstance = await this.connectionRegistry.resolveInstance(envelope.deviceUsername);
+
+    if (!targetInstance && envelope.deviceName && envelope.deviceName !== envelope.deviceUsername) {
+      targetInstance = await this.connectionRegistry.resolveInstance(envelope.deviceName);
+    }
+
+    if (!targetInstance) {
+      this.logger.warn(
+        `Skipping command ${envelope.commandId ?? 'unknown'} because device ${envelope.deviceUsername} is offline`,
+      );
+      return;
+    }
+
+    if (this.connectionRegistry.isLocalInstance(targetInstance)) {
+      await this.publishLocally(envelope);
+      return;
+    }
+
+    await this.forwardToRemoteInstance(targetInstance, envelope);
+  }
+
+  private async publishLocally(envelope: CommandEnvelope): Promise<void> {
     const broker = this.getMqttBroker();
     const topic = createCommandTopic(envelope.deviceName);
 
@@ -197,6 +224,55 @@ export class CommandDistributorService implements OnModuleInit, OnModuleDestroy 
     this.logger.debug(
       `Forwarded command ${envelope.commandId ?? 'unknown'} (attempt ${envelope.attempt}) to MQTT topic ${topic} for device ${envelope.deviceUsername}`,
     );
+  }
+
+  private async forwardToRemoteInstance(instanceIp: string, envelope: CommandEnvelope): Promise<void> {
+  const url = `http://${instanceIp}:${this.apiPort}/api/v1/internal/command`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.forwardTimeoutMs);
+
+    try {
+      const body = {
+        commandId: envelope.commandId,
+        deviceUsername: envelope.deviceUsername,
+        deviceName: envelope.deviceName,
+        payloadBase64: envelope.payload.toString('base64'),
+        qos: envelope.qos,
+        retain: envelope.retain,
+      };
+
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const message = await response.text();
+        throw new Error(`Remote instance ${instanceIp} responded with status ${response.status}: ${message}`);
+      }
+
+      this.logger.debug(
+        `Forwarded command ${envelope.commandId ?? 'unknown'} to remote instance ${instanceIp} for device ${envelope.deviceUsername}`,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to forward command ${envelope.commandId ?? 'unknown'} to instance ${instanceIp}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      if ((error as Error).name === 'AbortError') {
+        await this.connectionRegistry.removeClient(envelope.deviceUsername).catch(() => undefined);
+        throw new Error(`Timed out forwarding command to instance ${instanceIp}`);
+      }
+
+      await this.connectionRegistry.removeClient(envelope.deviceUsername).catch(() => undefined);
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   private getMqttBroker(): MqttBrokerService {
